@@ -1,0 +1,191 @@
+[
+  {
+    "id": "tree_01",
+    "file": "/assets/trees/tree_01.png",
+    "width": 69,
+    "height": 77,
+    "row": 0
+  },
+  {
+    "id": "tree_02",
+    "file": "/assets/trees/tree_02.png",
+    "width": 92,
+    "height": 99,
+    "row": 0
+  },
+  {
+    "id": "tree_03",
+    "file": "/assets/trees/tree_03.png",
+    "width": 77,
+    "height": 130,
+    "row": 0
+  },
+  {
+    "id": "tree_04",
+    "file": "/assets/trees/tree_04.png",
+    "width": 94,
+    "height": 100,
+    "row": 0
+  },
+  {
+    "id": "tree_05",
+    "file": "/assets/trees/tree_05.png",
+    "width": 46,
+    "height": 48,
+    "row": 0
+  },
+  {
+    "id": "tree_06",
+    "file": "/assets/trees/tree_06.png",
+    "width": 95,
+    "height": 100,
+    "row": 0
+  },
+  {
+    "id": "tree_07",
+    "file": "/assets/trees/tree_07.png",
+    "width": 82,
+    "height": 100,
+    "row": 1
+  },
+  {
+    "id": "tree_08",
+    "file": "/assets/trees/tree_08.png",
+    "width": 82,
+    "height": 100,
+    "row": 1
+  },
+  {
+    "id": "tree_09",
+    "file": "/assets/trees/tree_09.png",
+    "width": 77,
+    "height": 99,
+    "row": 1
+  },
+  {
+    "id": "tree_10",
+    "file": "/assets/trees/tree_10.png",
+    "width": 72,
+    "height": 96,
+    "row": 1
+  },
+  {
+    "id": "tree_11",
+    "file": "/assets/trees/tree_11.png",
+    "width": 66,
+    "height": 100,
+    "row": 1
+  },
+  {
+    "id": "tree_12",
+    "file": "/assets/trees/tree_12.png",
+    "width": 78,
+    "height": 99,
+    "row": 1
+  },
+  {
+    "id": "tree_13",
+    "file": "/assets/trees/tree_13.png",
+    "width": 82,
+    "height": 100,
+    "row": 2
+  },
+  {
+    "id": "tree_14",
+    "file": "/assets/trees/tree_14.png",
+    "width": 69,
+    "height": 91,
+    "row": 2
+  },
+  {
+    "id": "tree_15",
+    "file": "/assets/trees/tree_15.png",
+    "width": 51,
+    "height": 68,
+    "row": 2
+  },
+  {
+    "id": "tree_16",
+    "file": "/assets/trees/tree_16.png",
+    "width": 78,
+    "height": 94,
+    "row": 2
+  },
+  {
+    "id": "tree_17",
+    "file": "/assets/trees/tree_17.png",
+    "width": 54,
+    "height": 73,
+    "row": 2
+  },
+  {
+    "id": "tree_18",
+    "file": "/assets/trees/tree_18.png",
+    "width": 68,
+    "height": 75,
+    "row": 3
+  },
+  {
+    "id": "tree_19",
+    "file": "/assets/trees/tree_19.png",
+    "width": 36,
+    "height": 58,
+    "row": 3
+  },
+  {
+    "id": "tree_20",
+    "file": "/assets/trees/tree_20.png",
+    "width": 36,
+    "height": 50,
+    "row": 3
+  },
+  {
+    "id": "tree_21",
+    "file": "/assets/trees/tree_21.png",
+    "width": 30,
+    "height": 37,
+    "row": 3
+  },
+  {
+    "id": "tree_22",
+    "file": "/assets/trees/tree_22.png",
+    "width": 36,
+    "height": 53,
+    "row": 3
+  },
+  {
+    "id": "tree_23",
+    "file": "/assets/trees/tree_23.png",
+    "width": 36,
+    "height": 47,
+    "row": 3
+  },
+  {
+    "id": "tree_24",
+    "file": "/assets/trees/tree_24.png",
+    "width": 42,
+    "height": 50,
+    "row": 3
+  },
+  {
+    "id": "tree_25",
+    "file": "/assets/trees/tree_25.png",
+    "width": 36,
+    "height": 51,
+    "row": 3
+  },
+  {
+    "id": "tree_26",
+    "file": "/assets/trees/tree_26.png",
+    "width": 42,
+    "height": 52,
+    "row": 3
+  },
+  {
+    "id": "tree_27",
+    "file": "/assets/trees/tree_27.png",
+    "width": 36,
+    "height": 52,
+    "row": 3
+  }
+]
