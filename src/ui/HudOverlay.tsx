@@ -14,10 +14,10 @@ export const HudOverlay: React.FC<{ isCompactViewport: boolean }> = ({ isCompact
   const isLowHp = hud.hp > 0 && hpPct < 15;
   const expPct = Math.max(0, Math.min(100, (hud.exp / Math.max(1, hud.expToNext)) * 100));
 
-  const totalPots =
-    (save.inventory.hp_potion ?? 0) +
-    (save.inventory.greater_hp_potion ?? 0) +
-    (save.inventory.mp_potion ?? 0);
+  const hpPots =
+    (save.inventory.hp_potion ?? 0) + (save.inventory.greater_hp_potion ?? 0);
+  const mpPots = save.inventory.mp_potion ?? 0;
+  const showingMpOnly = hpPots === 0 && mpPots > 0;
 
   const handleReturnVillage = () => {
     gameStore.finishDungeonRun('escaped');
@@ -220,14 +220,26 @@ export const HudOverlay: React.FC<{ isCompactViewport: boolean }> = ({ isCompact
               {/* Quick Potion [Q] */}
               <button
                 onClick={() => eventBus.emit('player:usePotion')}
-                className="relative w-12 h-12 rounded-lg rpg-subpanel flex flex-col items-center justify-center hover:border-red-400 transition"
-                title="Use Potion [Q]"
+                className={`relative w-12 h-12 rounded-lg rpg-subpanel flex flex-col items-center justify-center transition ${
+                  showingMpOnly ? 'hover:border-sky-400 border-sky-400/60' : 'hover:border-red-400'
+                }`}
+                title={
+                  showingMpOnly
+                    ? `Use MP Potion [Q] (${mpPots} MP left, 0 HP)`
+                    : `Use HP Potion [Q] (${hpPots} HP, ${mpPots} MP)`
+                }
               >
                 <span className="absolute top-0.5 left-1 font-pixel text-[8px] text-parchment-300/80">
                   Q
                 </span>
-                <span className="text-base leading-none">🧪</span>
-                <span className="font-pixel text-[8px] text-parchment-100">×{totalPots}</span>
+                <span className="text-base leading-none">{showingMpOnly ? '💧' : '🧪'}</span>
+                <span
+                  className={`font-pixel text-[8px] ${
+                    showingMpOnly ? 'text-sky-300' : 'text-parchment-100'
+                  }`}
+                >
+                  {showingMpOnly ? `MP${mpPots}` : `×${hpPots}`}
+                </span>
               </button>
             </div>
           </div>

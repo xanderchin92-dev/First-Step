@@ -185,21 +185,38 @@ export class DungeonLighting {
 
   private buildOverheadLightShafts(): void {
     const isDeepwood = this.dungeonId === 'misty_deepwood';
-    const col = isDeepwood ? 0x7effc8 : 0x7beeff;
-    for (let x = 220; x < this.worldW - 180; x += 340) {
-      const gfx = this.scene.add.graphics();
-      gfx.setBlendMode(Phaser.BlendModes.ADD);
-      gfx.setDepth(6250);
-      gfx.fillStyle(col, 0.045);
-      gfx.fillPoints(
-        [
-          new Phaser.Geom.Point(x, 40),
-          new Phaser.Geom.Point(x + 90, 40),
-          new Phaser.Geom.Point(x - 95, 420),
-          new Phaser.Geom.Point(x - 185, 420),
-        ],
-        true
-      );
+    const texKey = isDeepwood ? 'dshaft_emerald' : 'dshaft_cyan';
+    if (!this.scene.textures.exists(texKey)) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 256;
+      const ctx = c.getContext('2d')!;
+      const col = isDeepwood ? '126, 255, 200' : '123, 238, 255';
+      const hGrad = ctx.createLinearGradient(0, 0, 128, 0);
+      hGrad.addColorStop(0, `rgba(${col}, 0)`);
+      hGrad.addColorStop(0.5, `rgba(${col}, 0.65)`);
+      hGrad.addColorStop(1, `rgba(${col}, 0)`);
+      ctx.fillStyle = hGrad;
+      ctx.fillRect(0, 0, 128, 256);
+
+      ctx.globalCompositeOperation = 'destination-in';
+      const vGrad = ctx.createLinearGradient(0, 0, 0, 256);
+      vGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      vGrad.addColorStop(0.25, 'rgba(255,255,255,0.85)');
+      vGrad.addColorStop(0.7, 'rgba(255,255,255,0.55)');
+      vGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = vGrad;
+      ctx.fillRect(0, 0, 128, 256);
+      this.scene.textures.addCanvas(texKey, c);
+    }
+
+    for (let x = 260; x < this.worldW - 180; x += 380) {
+      const img = this.scene.add.image(x, this.worldH * 0.42, texKey);
+      img.setDisplaySize(160, 440);
+      img.setAngle(24);
+      img.setBlendMode(Phaser.BlendModes.ADD);
+      img.setAlpha(0.065);
+      img.setDepth(6250);
     }
   }
 
@@ -257,11 +274,11 @@ export class DungeonLighting {
   }
 
   /**
-   * Bright aqua-cyan light pool radiating from the dungeon portal across nearby flagstones & puddles.
+   * Bright aqua-cyan light pool radiating from the glowing runic dungeon portal across flagstones & puddles.
    */
   public addPortalLightPool(x: number, y: number): void {
-    this.addPointLight(x, y - 8, 'cyan', 2.15, 0.58, 0.07, 0.004);
-    this.addPointLight(x, y + 6, 'cyan', 1.1, 0.42, 0.09, 0.007);
+    this.addPointLight(x, y - 16, 'cyan', 2.45, 0.66, 0.08, 0.0045);
+    this.addPointLight(x, y + 12, 'cyan', 1.55, 0.48, 0.09, 0.007);
   }
 
   public addWallTorch(x: number, y: number): void {
@@ -270,7 +287,7 @@ export class DungeonLighting {
     sprite.setDepth(y + 10);
     this.torchSprites.push(sprite);
     this.torchPositions.push({ x, y: y - 14 });
-    this.addPointLight(x, y - 10, 'torch', 1.35, 0.48, 0.12, 0.013);
+    this.addPointLight(x, y - 10, 'torch', 1.6, 0.56, 0.12, 0.013);
   }
 
   public removePointLight(img: Phaser.GameObjects.Image | null | undefined): void {

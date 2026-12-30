@@ -19,6 +19,7 @@ export interface SkillContext {
   getFacingAngle: () => number;
   getTargets: () => CombatTarget[];
   onWhirlwind?: (durationSec: number) => void;
+  onSkillAnim?: (skillId: SkillId, isCombo: boolean, aimAngle: number, durationSec: number) => void;
 }
 
 /**
@@ -89,7 +90,6 @@ export class SkillExecutor {
     }
 
     this.executeEffect(skillId, isCombo, dmgScale, ctx);
-    ctx.combat.slashAnimTimer = 0.24;
     return true;
   }
 
@@ -123,8 +123,9 @@ export class SkillExecutor {
       }
     }
     if (hits > 0) {
-      ctx.combat.triggerHitstop(0.055);
-      ctx.camera.shake(120, 0.006);
+      ctx.combat.triggerHitstop(0.038);
+      // Reduced camera shake by 60% for smoother combat feel
+      ctx.camera.shake(95, 0.0024);
     }
     return hits;
   }
@@ -189,99 +190,136 @@ export class SkillExecutor {
       }
 
       case 'piercing_thrust': {
-        const reach = isCombo ? def.range * 1.2 : def.range;
-        const ex = pos.x + Math.cos(angle) * reach;
-        const ey = pos.y + Math.sin(angle) * reach;
-        ctx.vfx.spawnWindRibbon(pos.x, pos.y, ex, ey, def.colorPrimary, def.colorSecondary, isCombo ? 22 : 14, 280);
-        if (isCombo) {
-          ctx.vfx.spawnAdditiveRing(ex, ey, 42, def.colorPrimary, def.colorSecondary, 280);
-        }
-        // Damage targets along the lance corridor (prioritizing primary target)
-        const stats = gameStore.getStats();
-        let hitCount = 0;
-        for (const t of ctx.getTargets()) {
-          if (!t.alive) continue;
-          const vx = t.x - pos.x;
-          const vy = t.y - pos.y;
-          const proj = vx * Math.cos(angle) + vy * Math.sin(angle);
-          if (proj < -6 || proj > reach + t.radius) continue;
-          const perp = Math.abs(-vx * Math.sin(angle) + vy * Math.cos(angle));
-          if (perp <= (isCombo ? 30 : 22) + t.radius) {
-            const isCrit = Math.random() < stats.critChance + (isCombo ? 0.25 : 0.1);
-            const finalDmg = Math.max(1, Math.round(dmg * (isCrit ? 1.7 : 1)));
-            t.takeDamage(finalDmg, isCrit, Math.cos(angle) * 24, Math.sin(angle) * 24);
-            ctx.vfx.spawnHitSparks(t.x, t.y - 6, def.colorPrimary, 10);
-            hitCount++;
-            if (!isCombo && hitCount >= 1) break;
+        // Skill Sheet 1 Row 1: Piercing Thrust (0-1) + Rank 3 Dragon Fang Skewer (2-3)
+        ctx.onSkillAnim?.('piercing_thrust', isCombo, angle, isCombo ? 0.52 : 0.42);
+        const runImpact = () => {
+          if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+          const p = ctx.getPlayerPos();
+          const reach = isCombo ? def.range * 1.25 : def.range;
+          const ex = p.x + Math.cos(angle) * reach;
+          const ey = p.y + Math.sin(angle) * reach;
+          ctx.vfx.spawnWindRibbon(
+            p.x,
+            p.y - 10,
+            ex,
+            ey - 10,
+            isCombo ? 0xffc845 : def.colorPrimary,
+            isCombo ? 0x62f2ff : def.colorSecondary,
+            isCombo ? 24 : 14,
+            280
+          );
+          if (isCombo) {
+            ctx.vfx.spawnAdditiveRing(ex, ey - 8, 48, 0xffc845, 0x7df5ff, 300);
           }
-        }
-        if (hitCount > 0) {
-          ctx.combat.triggerHitstop(0.065);
-          ctx.camera.shake(130, 0.0065);
-        }
+          const stats = gameStore.getStats();
+          let hitCount = 0;
+          for (const t of ctx.getTargets()) {
+            if (!t.alive) continue;
+            const vx = t.x - p.x;
+            const vy = t.y - p.y;
+            const proj = vx * Math.cos(angle) + vy * Math.sin(angle);
+            if (proj < -6 || proj > reach + t.radius) continue;
+            const perp = Math.abs(-vx * Math.sin(angle) + vy * Math.cos(angle));
+            if (perp <= (isCombo ? 32 : 22) + t.radius) {
+              const isCrit = Math.random() < stats.critChance + (isCombo ? 0.3 : 0.12);
+              const finalDmg = Math.max(1, Math.round(dmg * (isCrit ? 1.7 : 1)));
+              t.takeDamage(finalDmg, isCrit, Math.cos(angle) * (isCombo ? 30 : 22), Math.sin(angle) * (isCombo ? 30 : 22));
+              ctx.vfx.spawnHitSparks(t.x, t.y - 12, isCombo ? 0xffd75e : def.colorPrimary, 10);
+              hitCount++;
+              if (!isCombo && hitCount >= 1) break;
+            }
+          }
+          if (hitCount > 0) {
+            ctx.combat.triggerHitstop(0.045);
+            ctx.camera.shake(100, 0.0026);
+          }
+        };
+        ctx.scene.time.delayedCall(120, runImpact);
         break;
       }
 
       case 'gale_rush': {
-        const dashAng = isCombo ? angle + Math.PI * 0.12 : angle;
-        const { sx, sy, ex, ey } = this.dashPlayer(ctx, dashAng, isCombo ? 96 : 110);
-        ctx.vfx.spawnWindRibbon(sx, sy, ex, ey, def.colorPrimary, def.colorSecondary, 20, 310);
-        ctx.vfx.spawnCrescentSlash(ex, ey, dashAng, 48, 2.2, def.colorPrimary, def.colorSecondary, 260, 12);
-        const mx = (sx + ex) * 0.5;
-        const my = (sy + ey) * 0.5;
-        this.damageInCircle(mx, my, 52, dmg * 0.55, ctx, { knockback: 18, sparkColor: def.colorPrimary });
-        this.damageInCircle(ex, ey, isCombo ? 62 : 44, dmg * 0.65, ctx, { knockback: isCombo ? 36 : 20, sparkColor: def.colorSecondary });
-        if (isCombo) {
-          ctx.vfx.spawnAdditiveRing(ex, ey, 64, def.colorPrimary, def.colorSecondary, 280);
-        }
+        // Skill Sheet 1 Row 2: Gale Rush (4-5) + Rank 3 Zephyr Rebound (6-7)
+        const dashAng = isCombo ? angle + Math.PI * 0.1 : angle;
+        ctx.onSkillAnim?.('gale_rush', isCombo, dashAng, isCombo ? 0.5 : 0.42);
+        const { sx, sy, ex, ey } = this.dashPlayer(ctx, dashAng, isCombo ? 96 : 112);
+        ctx.vfx.spawnWindRibbon(sx, sy - 10, ex, ey - 10, def.colorPrimary, def.colorSecondary, 20, 300);
+        ctx.scene.time.delayedCall(110, () => {
+          if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+          ctx.vfx.spawnCrescentSlash(ex, ey - 10, dashAng, 50, 2.3, def.colorPrimary, def.colorSecondary, 260, 12);
+          const mx = (sx + ex) * 0.5;
+          const my = (sy + ey) * 0.5;
+          this.damageInCircle(mx, my, 52, dmg * 0.55, ctx, { knockback: 18, sparkColor: def.colorPrimary });
+          this.damageInCircle(ex, ey, isCombo ? 66 : 46, dmg * 0.65, ctx, {
+            knockback: isCombo ? 40 : 20,
+            sparkColor: def.colorSecondary,
+          });
+          if (isCombo) {
+            ctx.vfx.spawnAdditiveRing(ex, ey - 8, 66, def.colorPrimary, def.colorSecondary, 280);
+          }
+        });
         break;
       }
 
       case 'arcane_spark': {
-        const bolts = isCombo ? 3 : 1;
-        const targets = ctx.getTargets().filter((t) => t.alive);
-        for (let b = 0; b < bolts; b++) {
-          const target = targets[b % Math.max(1, targets.length)] ?? null;
-          const fallbackX = pos.x + Math.cos(angle + (b - 1) * 0.25) * 120;
-          const fallbackY = pos.y + Math.sin(angle + (b - 1) * 0.25) * 120;
-          ctx.vfx.spawnHomingBolt(
-            pos.x,
-            pos.y - 6,
-            () => (target && target.alive ? { x: target.x, y: target.y } : { x: fallbackX, y: fallbackY }),
-            def.colorPrimary,
-            def.colorSecondary,
-            240 + b * 70,
-            (hx, hy) => {
-              this.damageInCircle(hx, hy, isCombo ? 36 : 28, dmg / (isCombo ? 1.85 : 1), ctx, {
-                knockback: 12,
-                sparkColor: def.colorSecondary,
-              });
-            }
-          );
-        }
+        // Skill Sheet 1 Row 3: Arcane Spark (8-9) + Rank 3 Starburst Tri-Volley (10-11)
+        ctx.onSkillAnim?.('arcane_spark', isCombo, angle, isCombo ? 0.5 : 0.42);
+        ctx.scene.time.delayedCall(110, () => {
+          if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+          const p = ctx.getPlayerPos();
+          const bolts = isCombo ? 3 : 1;
+          const targets = ctx.getTargets().filter((t) => t.alive);
+          for (let b = 0; b < bolts; b++) {
+            const target = targets[b % Math.max(1, targets.length)] ?? null;
+            const fallbackX = p.x + Math.cos(angle + (b - 1) * 0.25) * 125;
+            const fallbackY = p.y + Math.sin(angle + (b - 1) * 0.25) * 125;
+            ctx.vfx.spawnHomingBolt(
+              p.x,
+              p.y - 12,
+              () => (target && target.alive ? { x: target.x, y: target.y } : { x: fallbackX, y: fallbackY }),
+              isCombo ? 0xffd25e : def.colorPrimary,
+              isCombo ? 0xfff5b8 : def.colorSecondary,
+              220 + b * 65,
+              (hx, hy) => {
+                this.damageInCircle(hx, hy, isCombo ? 40 : 28, dmg / (isCombo ? 1.85 : 1), ctx, {
+                  knockback: 12,
+                  sparkColor: isCombo ? 0xffe46b : def.colorSecondary,
+                });
+              }
+            );
+          }
+        });
         break;
       }
 
       case 'aegis_pulse': {
+        // Skill Sheet 2 Row 1: Aegis Pulse (0-1) + Rank 3 Sanctuary Retribution (2-3)
+        ctx.onSkillAnim?.('aegis_pulse', isCombo, angle, isCombo ? 0.54 : 0.46);
         ctx.combat.aegisTimer = isCombo ? 5.5 : 4.0;
-        ctx.vfx.spawnAdditiveRing(pos.x, pos.y, isCombo ? def.radius * 1.25 : def.radius, def.colorPrimary, def.colorSecondary, 360);
-        this.damageInCircle(pos.x, pos.y, isCombo ? def.radius * 1.25 : def.radius, dmg, ctx, {
-          knockback: isCombo ? 56 : 42,
-          stun: isCombo ? 1.6 : 0,
-          sparkColor: def.colorPrimary,
+        ctx.scene.time.delayedCall(120, () => {
+          if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+          const p = ctx.getPlayerPos();
+          ctx.vfx.spawnAdditiveRing(p.x, p.y - 8, isCombo ? def.radius * 1.25 : def.radius, def.colorPrimary, def.colorSecondary, 360);
+          this.damageInCircle(p.x, p.y, isCombo ? def.radius * 1.25 : def.radius, dmg, ctx, {
+            knockback: isCombo ? 56 : 42,
+            stun: isCombo ? 1.8 : 0,
+            sparkColor: def.colorPrimary,
+          });
         });
         break;
       }
 
       case 'tempest_flurry': {
+        // Skill Sheet 2 Row 2: Tempest Flurry (4-5) + Rank 3 Eye of the Gale (6-7)
+        ctx.onSkillAnim?.('tempest_flurry', isCombo, angle, isCombo ? 0.58 : 0.48);
         const waves = isCombo ? 3 : 2;
         for (let w = 0; w < waves; w++) {
-          ctx.scene.time.delayedCall(w * 105, () => {
+          ctx.scene.time.delayedCall(90 + w * 110, () => {
             if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
             const p = ctx.getPlayerPos();
             ctx.vfx.spawnCrescentSlash(
               p.x,
-              p.y,
+              p.y - 10,
               angle + w * 2.1,
               def.radius * (0.8 + w * 0.14),
               Math.PI * 1.85,
@@ -290,41 +328,48 @@ export class SkillExecutor {
               250,
               14
             );
-            this.damageInCircle(p.x, p.y, def.radius * (isCombo ? 1.15 : 1), dmg / waves, ctx, {
+            this.damageInCircle(p.x, p.y, def.radius * (isCombo ? 1.18 : 1), dmg / waves, ctx, {
               knockback: 12,
               sparkColor: def.colorPrimary,
             });
           });
         }
         if (isCombo) {
-          ctx.vfx.spawnAdditiveRing(pos.x, pos.y, def.radius * 1.18, def.colorPrimary, def.colorSecondary, 420);
+          ctx.vfx.spawnAdditiveRing(pos.x, pos.y - 8, def.radius * 1.2, def.colorPrimary, def.colorSecondary, 440);
         }
         break;
       }
 
       case 'meteor_cleave': {
-        const impactX = pos.x + Math.cos(angle) * 44;
-        const impactY = pos.y + Math.sin(angle) * 44;
-        ctx.vfx.spawnCrescentSlash(impactX, impactY, angle, def.radius * 0.9, 2.3, def.colorPrimary, def.colorSecondary, 320, 18);
-        ctx.vfx.spawnAdditiveRing(impactX, impactY, def.radius, def.colorPrimary, def.colorSecondary, 360);
-        ctx.camera.shake(170, 0.009);
-        this.damageInCircle(impactX, impactY, def.radius, dmg, ctx, { knockback: 32, sparkColor: def.colorSecondary });
-        if (isCombo) {
-          // Magma Aftershock delayed volcanic eruption
-          ctx.scene.time.delayedCall(260, () => {
-            if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
-            ctx.vfx.spawnAdditiveRing(impactX, impactY, def.radius * 1.25, 0xff451f, 0xffe46b, 380);
-            ctx.camera.shake(200, 0.011);
-            this.damageInCircle(impactX, impactY, def.radius * 1.25, dmg * 0.72, ctx, {
-              knockback: 40,
-              sparkColor: 0xff9436,
+        // Skill Sheet 2 Row 3: Meteor Cleave (8-9) + Rank 3 Magma Aftershock (10-11)
+        ctx.onSkillAnim?.('meteor_cleave', isCombo, angle, isCombo ? 0.6 : 0.5);
+        ctx.scene.time.delayedCall(150, () => {
+          if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+          const p = ctx.getPlayerPos();
+          const impactX = p.x + Math.cos(angle) * 44;
+          const impactY = p.y + Math.sin(angle) * 44;
+          ctx.vfx.spawnCrescentSlash(impactX, impactY - 8, angle, def.radius * 0.9, 2.3, def.colorPrimary, def.colorSecondary, 320, 18);
+          ctx.vfx.spawnAdditiveRing(impactX, impactY - 4, def.radius, def.colorPrimary, def.colorSecondary, 360);
+          ctx.camera.shake(125, 0.0036);
+          this.damageInCircle(impactX, impactY, def.radius, dmg, ctx, { knockback: 32, sparkColor: def.colorSecondary });
+          if (isCombo) {
+            ctx.scene.time.delayedCall(260, () => {
+              if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+              ctx.vfx.spawnAdditiveRing(impactX, impactY - 4, def.radius * 1.25, 0xff451f, 0xffe46b, 380);
+              ctx.camera.shake(140, 0.0044);
+              this.damageInCircle(impactX, impactY, def.radius * 1.25, dmg * 0.72, ctx, {
+                knockback: 40,
+                sparkColor: 0xff9436,
+              });
             });
-          });
-        }
+          }
+        });
         break;
       }
 
       case 'phantom_blitz': {
+        // Skill Sheet 3 Row 1: Phantom Blitz (0-1) + Rank 3 Moonshadow Judgement (2-3)
+        ctx.onSkillAnim?.('phantom_blitz', isCombo, angle, isCombo ? 0.58 : 0.48);
         const candidates = ctx
           .getTargets()
           .filter((t) => t.alive && Math.hypot(t.x - pos.x, t.y - pos.y) <= def.range + 30)
@@ -333,17 +378,17 @@ export class SkillExecutor {
         let prevY = pos.y;
         if (candidates.length === 0) {
           const { sx, sy, ex, ey } = this.dashPlayer(ctx, angle, 98);
-          ctx.vfx.spawnWindRibbon(sx, sy, ex, ey, def.colorPrimary, def.colorSecondary, 18, 280);
-          ctx.vfx.spawnCrescentSlash(ex, ey, angle, 54, 2.4, def.colorPrimary, def.colorSecondary, 280, 14);
-          this.damageInCircle(ex, ey, 56, dmg, ctx, { critBonus: 0.2, sparkColor: def.colorPrimary });
+          ctx.vfx.spawnWindRibbon(sx, sy - 10, ex, ey - 10, def.colorPrimary, def.colorSecondary, 18, 280);
+          ctx.vfx.spawnCrescentSlash(ex, ey - 10, angle, 54, 2.4, def.colorPrimary, def.colorSecondary, 280, 14);
+          this.damageInCircle(ex, ey, 56, dmg, ctx, { critBonus: 0.25, sparkColor: def.colorPrimary });
         } else {
           candidates.forEach((t, idx) => {
-            ctx.scene.time.delayedCall(idx * 80, () => {
+            ctx.scene.time.delayedCall(idx * 85, () => {
               if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
               const tx = t.x + (Math.random() - 0.5) * 16;
               const ty = t.y + (Math.random() - 0.5) * 16;
-              ctx.vfx.spawnWindRibbon(prevX, prevY, tx, ty, def.colorPrimary, def.colorSecondary, 16, 260);
-              ctx.vfx.spawnCrescentSlash(t.x, t.y, Math.atan2(ty - prevY, tx - prevX), 42, 2.2, def.colorPrimary, def.colorSecondary, 240, 12);
+              ctx.vfx.spawnWindRibbon(prevX, prevY - 10, tx, ty - 10, def.colorPrimary, def.colorSecondary, 16, 260);
+              ctx.vfx.spawnCrescentSlash(t.x, t.y - 10, Math.atan2(ty - prevY, tx - prevX), 42, 2.2, def.colorPrimary, def.colorSecondary, 240, 12);
               const clamped = ctx.collision.moveCircle(tx, ty, 0, 0, 10);
               ctx.setPlayerPos(clamped.x, clamped.y);
               prevX = clamped.x;
@@ -355,12 +400,12 @@ export class SkillExecutor {
             });
           });
           if (isCombo) {
-            ctx.scene.time.delayedCall(candidates.length * 85 + 60, () => {
+            ctx.scene.time.delayedCall(candidates.length * 85 + 70, () => {
               if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
               const p = ctx.getPlayerPos();
-              ctx.vfx.spawnCrescentSlash(p.x, p.y, 0.7, 70, 2.6, def.colorPrimary, 0xffffff, 300, 16);
-              ctx.vfx.spawnCrescentSlash(p.x, p.y, -0.7, 70, 2.6, def.colorSecondary, 0xffffff, 300, 16);
-              this.damageInCircle(p.x, p.y, 76, dmg * 0.75, ctx, { critBonus: 0.4, sparkColor: 0xffffff });
+              ctx.vfx.spawnCrescentSlash(p.x, p.y - 10, 0.7, 70, 2.6, def.colorPrimary, 0xffffff, 300, 16);
+              ctx.vfx.spawnCrescentSlash(p.x, p.y - 10, -0.7, 70, 2.6, def.colorSecondary, 0xffffff, 300, 16);
+              this.damageInCircle(p.x, p.y, 76, dmg * 0.75, ctx, { critBonus: 0.45, sparkColor: 0xffffff });
             });
           }
         }
@@ -368,31 +413,43 @@ export class SkillExecutor {
       }
 
       case 'astral_nova': {
-        ctx.vfx.spawnAdditiveRing(pos.x, pos.y, def.radius, def.colorPrimary, def.colorSecondary, 400, isCombo);
-        if (isCombo) {
-          ctx.vfx.spawnAdditiveRing(pos.x, pos.y, def.radius * 1.15, def.colorSecondary, 0xffffff, 320, false);
-        }
-        this.damageInCircle(pos.x, pos.y, isCombo ? def.radius * 1.15 : def.radius, dmg, ctx, {
-          slow: 0.55,
-          pull: isCombo,
-          knockback: isCombo ? 24 : 10,
-          sparkColor: def.colorSecondary,
+        // Skill Sheet 3 Row 2: Astral Nova (4-5) + Rank 3 Celestial Collapse (6-7)
+        ctx.onSkillAnim?.('astral_nova', isCombo, angle, isCombo ? 0.56 : 0.46);
+        ctx.scene.time.delayedCall(120, () => {
+          if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+          const p = ctx.getPlayerPos();
+          ctx.vfx.spawnAdditiveRing(p.x, p.y - 8, def.radius, def.colorPrimary, def.colorSecondary, 400, isCombo);
+          if (isCombo) {
+            ctx.vfx.spawnAdditiveRing(p.x, p.y - 8, def.radius * 1.15, def.colorSecondary, 0xffffff, 320, false);
+          }
+          this.damageInCircle(p.x, p.y, isCombo ? def.radius * 1.15 : def.radius, dmg, ctx, {
+            slow: 0.55, // 45% slow for 3.5s
+            pull: isCombo,
+            knockback: isCombo ? 24 : 10,
+            sparkColor: def.colorSecondary,
+          });
         });
         break;
       }
 
       case 'ironclad_vigor': {
+        // Skill Sheet 3 Row 3: Ironclad Vigor (8-9) + Rank 3 Titan Hearthslam (10-11)
+        ctx.onSkillAnim?.('ironclad_vigor', isCombo, angle, isCombo ? 0.58 : 0.48);
         const stats = gameStore.getStats();
         const healPct = isCombo ? 0.12 : 0.26;
         const healAmt = Math.round(stats.maxHp * healPct);
         gameStore.hud.hp = Math.min(stats.maxHp, gameStore.hud.hp + healAmt);
-        ctx.vfx.spawnFloatingText(pos.x, pos.y - 16, `+${healAmt} HP`, '#7eff9b', 12);
-        ctx.vfx.spawnAdditiveRing(pos.x, pos.y, isCombo ? def.radius * 1.25 : def.radius, def.colorPrimary, def.colorSecondary, 360);
-        ctx.camera.shake(150, 0.0085);
-        this.damageInCircle(pos.x, pos.y, isCombo ? def.radius * 1.25 : def.radius, dmg, ctx, {
-          knockback: isCombo ? 44 : 28,
-          stun: isCombo ? 1.4 : 0,
-          sparkColor: def.colorPrimary,
+        ctx.vfx.spawnFloatingText(pos.x, pos.y - 18, `+${healAmt} HP`, '#7eff9b', 12);
+        ctx.scene.time.delayedCall(140, () => {
+          if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+          const p = ctx.getPlayerPos();
+          ctx.vfx.spawnAdditiveRing(p.x, p.y - 4, isCombo ? def.radius * 1.25 : def.radius, def.colorPrimary, def.colorSecondary, 360);
+          ctx.camera.shake(115, 0.0034);
+          this.damageInCircle(p.x, p.y, isCombo ? def.radius * 1.25 : def.radius, dmg, ctx, {
+            knockback: isCombo ? 44 : 28,
+            stun: isCombo ? 1.4 : 0,
+            sparkColor: def.colorPrimary,
+          });
         });
         break;
       }

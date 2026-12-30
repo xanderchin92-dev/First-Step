@@ -54,10 +54,10 @@ export const MobileControls: React.FC = () => {
     inputManager.setJoystick(nx / MAX_RADIUS, ny / MAX_RADIUS);
   };
 
-  const totalPots =
-    (save.inventory.hp_potion ?? 0) +
-    (save.inventory.greater_hp_potion ?? 0) +
-    (save.inventory.mp_potion ?? 0);
+  const hpPots =
+    (save.inventory.hp_potion ?? 0) + (save.inventory.greater_hp_potion ?? 0);
+  const mpPots = save.inventory.mp_potion ?? 0;
+  const showingMpOnly = hpPots === 0 && mpPots > 0;
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex items-end justify-between px-3 pb-1">
@@ -85,10 +85,18 @@ export const MobileControls: React.FC = () => {
               e.stopPropagation();
               eventBus.emit('player:usePotion');
             }}
-            className="w-11 h-11 rounded-lg bg-[#291b14]/85 border border-red-400/70 flex flex-col items-center justify-center active:scale-95"
+            className={`w-11 h-11 rounded-lg bg-[#291b14]/85 border flex flex-col items-center justify-center active:scale-95 ${
+              showingMpOnly ? 'border-sky-400/80' : 'border-red-400/70'
+            }`}
           >
-            <span className="text-sm leading-none">🧪</span>
-            <span className="font-pixel text-[8px] text-parchment-100">×{totalPots}</span>
+            <span className="text-sm leading-none">{showingMpOnly ? '💧' : '🧪'}</span>
+            <span
+              className={`font-pixel text-[8px] ${
+                showingMpOnly ? 'text-sky-300' : 'text-parchment-100'
+              }`}
+            >
+              {showingMpOnly ? `MP${mpPots}` : `×${hpPots}`}
+            </span>
           </button>
 
           {[0, 1, 2, 3].map((slot) => {

@@ -239,30 +239,34 @@ export function buildOrganicVillageTerrain(
             pb -= 10;
           }
 
-          // Subtle organic wide weathered flagstones in central hearth plaza (low contrast, zero dots!)
-          if (dHearth < 84 && edgeBlend > 0.3) {
-            const row = Math.floor(wy / 16);
-            const stagOff = (row % 2) * 11 + Math.floor(hash2d(0, row, 811) * 5);
-            const sx = (wx + stagOff) % 22;
-            const sy = wy % 16;
-            const slabSeed = hash2d(Math.floor((wx + stagOff) / 22), row, 823);
-            if (sx < 2 || sy < 2) {
-              pr -= 14;
-              pg -= 14;
-              pb -= 12;
-            } else {
-              const t = slabSeed > 0.65 ? 8 : slabSeed < 0.3 ? -7 : 0;
-              pr = 186 + t;
-              pg = 164 + t;
-              pb = 132 + t;
-              if (sy === 2 || sx === 20) {
-                pr += 10;
-                pg += 9;
-                pb += 6;
+          // Organic multi-toned cobblestones embedded along village roads & central hearth plaza
+          const isPlaza = dHearth < 86;
+          if ((isPlaza || cobbleNoise > 0.42) && edgeBlend > 0.26) {
+            const row = Math.floor(wy / (isPlaza ? 16 : 14));
+            const slabW = isPlaza ? 22 : 18;
+            const stagOff = (row % 2) * Math.floor(slabW * 0.5) + Math.floor(hash2d(0, row, 811) * 5);
+            const sx = (wx + stagOff) % slabW;
+            const sy = wy % (isPlaza ? 16 : 14);
+            const slabSeed = hash2d(Math.floor((wx + stagOff) / slabW), row, 823);
+            if (isPlaza || slabSeed > 0.36) {
+              if (sx < 2 || sy < 2) {
+                pr -= 18;
+                pg -= 16;
+                pb -= 13;
+              } else {
+                const t = slabSeed > 0.68 ? 11 : slabSeed < 0.32 ? -9 : 0;
+                pr = (isPlaza ? 186 : 176) + t;
+                pg = (isPlaza ? 166 : 152) + t;
+                pb = (isPlaza ? 134 : 118) + t;
+                if (sy === 2 || sx === slabW - 2) {
+                  pr += 12;
+                  pg += 10;
+                  pb += 7;
+                }
               }
             }
           } else if (fineNoise > 0.72 && speckle > 0.6) {
-            // Tiny subtle worn gravel pebbles along dirt roads
+            // Subtle worn gravel pebbles along packed dirt borders
             pr += 16;
             pg += 14;
             pb += 10;
@@ -436,14 +440,18 @@ export function buildOrganicVillageTerrain(
   // Organic pond center collider
   collision.addSolid(1152, 668, 170, 152);
 
-  // Place Arched Wooden Bridges (Lower Pond Bridge + Upper Dungeon Gate Bridge!) & Old Finn's Pier
-  const bridge = scene.add.image(BROOK_BRIDGE.x, BROOK_BRIDGE.y, 'prop_bridge');
-  bridge.setOrigin(0.5, 0.5);
-  bridge.setDepth(-20);
+  // Place Wooden Bridges with Rope Railings (upgraded world_rope_bridge asset!) & Old Finn's Pier
+  const hasRopeBridge = scene.textures.exists('world_rope_bridge');
+  for (const br of [BROOK_BRIDGE, BROOK_GATE_BRIDGE]) {
+    const bShadow = scene.add.image(br.x - 6, br.y + 12, 'shadow_angled_soft');
+    bShadow.setScale(1.65, 0.95);
+    bShadow.setDepth(-24);
 
-  const gateBridge = scene.add.image(BROOK_GATE_BRIDGE.x, BROOK_GATE_BRIDGE.y, 'prop_bridge');
-  gateBridge.setOrigin(0.5, 0.5);
-  gateBridge.setDepth(-20);
+    const bridge = scene.add.image(br.x, br.y, hasRopeBridge ? 'world_rope_bridge' : 'prop_bridge');
+    bridge.setOrigin(0.5, 0.55);
+    bridge.setScale(hasRopeBridge ? 0.92 : 1);
+    bridge.setDepth(-20);
+  }
 
   const pier = scene.add.image(1152, 720, 'prop_pier');
   pier.setOrigin(0.5, 0.5);

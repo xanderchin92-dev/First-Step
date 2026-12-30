@@ -1,61 +1,146 @@
 import Phaser from 'phaser';
+import { SkillId } from '../data/types';
 import { gameStore } from '../state/GameStore';
 import { CollisionSystem } from '../engine/CollisionSystem';
 import { inputManager } from '../engine/InputManager';
 import { DodgeSystem } from '../combat/DodgeSystem';
 import { CombatSystem } from '../combat/CombatSystem';
 
+interface ActiveSkillAnim {
+  textureKey: string;
+  windupFrame: number;
+  impactFrame: number;
+  timer: number;
+  duration: number;
+  flipLeft: boolean;
+}
+
+const SKILL_SHEET_MAP: Partial<Record<SkillId, { sheet: string; row: number }>> = {
+  // Skill Sheet 1
+  piercing_thrust: { sheet: 'raseo_skills_1', row: 0 },
+  gale_rush: { sheet: 'raseo_skills_1', row: 1 },
+  arcane_spark: { sheet: 'raseo_skills_1', row: 2 },
+  // Skill Sheet 2
+  aegis_pulse: { sheet: 'raseo_skills_2', row: 0 },
+  tempest_flurry: { sheet: 'raseo_skills_2', row: 1 },
+  meteor_cleave: { sheet: 'raseo_skills_2', row: 2 },
+  // Skill Sheet 3
+  phantom_blitz: { sheet: 'raseo_skills_3', row: 0 },
+  astral_nova: { sheet: 'raseo_skills_3', row: 1 },
+  ironclad_vigor: { sheet: 'raseo_skills_3', row: 2 },
+};
+
 /**
- * Raseo Controller powered by the 4x4 Action Sprite Sheet (raseo_actions):
- * - Row 1 (0..3): Smooth 4-frame Walk Cycle (flipX when moving left, pause on Frame 0 idle breathing)
- * - Row 2 (4..7): Sequential 4-frame Dash / Roll animation synced to DodgeSystem.progress
- * - Row 3 (8..11): Sequential 4-frame Basic Sword Attack (hit synced to Frame 3 = index 10!)
- * - Row 4 (12..15): Rapid looping 4-frame Whirlwind Skill spin
- * - Soft, borderless angled dark-slate drop shadow rgba(15, 22, 38, 0.35) directly beneath boots
+ * Upgraded Raseo Controller powered by the 4x6 Action Sprite Sheet (raseo_actions, 128x92/frame):
+ * - Row 1 (0..5): 8-way Idle (0 South, 1 SE/SW, 2 E/W, 3 NE/NW, 4 North) + Combat Ready Stance (5)
+ *                 with subtle 6-step idle bobbing and clean horizontal scaleX(-1) flip when facing West/SW/NW.
+ * - Row 2 (6..11): 6-frame Run Cycle synchronized to actual ground displacement (~12 FPS at base move speed,
+ *                  zero moonwalking/sliding) with foot dust puffs on starts, direction turns, and foot-plants.
+ * - Row 3 (12..17): 6-frame Sword Attack Combo synced to CombatSystem (hitboxes strictly on Frames 3=14 & 5=16).
+ * - Row 4 (18..23): Dash/Roll (18..20) with invincibility + trailing motion blur & launch dust;
+ *                   Whirlwind Spin (21..22 rapid loop + 360° cyan wind vortex, 23 finish recovery).
+ * - Bottom-center foot anchor (0.5, 0.945) so sprite never shifts/jumps vertically between frames.
+ * - Soft borderless semi-transparent drop shadow rgba(15, 22, 38, 0.45) angled slightly down-left.
  */
 export class Player {
   public scene: Phaser.Scene;
   public x: number;
   public y: number;
   public radius = 10;
-  public facingAngle = 0;
+  public facingAngle = Math.PI * 0.5; // Start facing South
   public facingLeft = false;
 
   public sprite: Phaser.GameObjects.Sprite;
   private shadow: Phaser.GameObjects.Image;
   private aegisGfx: Phaser.GameObjects.Graphics;
+  private whirlwindGfx: Phaser.GameObjects.Graphics;
 
-  private walkClock = 0;
-  private walkFrame = 0;
+  private readonly baseScale = 0.84;
+  private readonly footOriginY = 0.945;
+  private readonly skillFootOriginY = 0.855; // Matches targetFootY = 106 / 124 in skills_sheet_1..3
+
+  // Active dedicated skill sprite animation (Skill Sheets 1-3)
+  private activeSkillAnim: ActiveSkillAnim | null = null;
+
+  // Stride-synchronized run state (prevents moonwalking!)
+  private strideAccum = 0;
+  private runFrame = 0;
+  private wasMoving = false;
+  private prevMoveDirX = 0;
+  private prevMoveDirY = 0;
+  private dustCooldown = 0;
+
+  // Idle & combat-ready state
   private idleClock = 0;
+  private combatReadyTimer = 0;
+
+  // Whirlwind state (active spin loops frames 21..22, then recovery plays frame 23)
   private whirlwindTimer = 0;
-  private whirlwindDuration = 0.42;
+  private whirlwindDuration = 0.46;
+  private whirlwindFinishTimer = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     this.scene = scene;
     this.x = x;
     this.y = y;
 
-    // Soft borderless semi-transparent dark-slate drop shadow angled slightly bottom-left
+    // Soft borderless semi-transparent drop shadow rgba(15, 22, 38, 0.45) angled down-left
     this.shadow = scene.add.image(x - 4, y + 2, 'shadow_angled_soft');
-    this.shadow.setScale(0.54, 0.44);
+    this.shadow.setScale(0.56, 0.44);
     this.shadow.setDepth(y - 10);
 
     const hasSheet = scene.textures.exists('raseo_actions');
     this.sprite = scene.add.sprite(x, y, hasSheet ? 'raseo_actions' : 'raseo_down_idle_0', 0);
-    // Boots rest cleanly at bottom baseline of the 104x74 frame
-    this.sprite.setOrigin(0.5, 0.96);
-    this.sprite.setScale(hasSheet ? 0.88 : 1);
+    // Exact bottom-center foot anchor so Raseo NEVER jumps vertically between animations!
+    this.sprite.setOrigin(0.5, this.footOriginY);
+    this.sprite.setScale(hasSheet ? this.baseScale : 1);
     this.sprite.setDepth(y);
+
+    this.whirlwindGfx = scene.add.graphics();
+    this.whirlwindGfx.setBlendMode(Phaser.BlendModes.ADD);
+    this.whirlwindGfx.setDepth(y + 6);
 
     this.aegisGfx = scene.add.graphics();
     this.aegisGfx.setBlendMode(Phaser.BlendModes.ADD);
-    this.aegisGfx.setDepth(y + 4);
+    this.aegisGfx.setDepth(y + 8);
   }
 
-  public triggerWhirlwind(durationSec = 0.46): void {
+  public triggerWhirlwind(durationSec = 0.48): void {
+    this.activeSkillAnim = null;
     this.whirlwindDuration = durationSec;
     this.whirlwindTimer = Math.max(this.whirlwindTimer, durationSec);
+    this.whirlwindFinishTimer = 0.14;
+    this.combatReadyTimer = 4.0;
+  }
+
+  /**
+   * Triggers Raseo's dedicated 2-frame skill animation from Skill Sheets 1-3
+   * (Frames 0-1 = Base Skill, Frames 2-3 = Rank 3 Combo), anchored cleanly at his feet!
+   */
+  public triggerSkillAnim(
+    skillId: SkillId,
+    isCombo: boolean,
+    aimAngle: number,
+    durationSec = 0.46
+  ): void {
+    this.setFacingFromAngle(aimAngle);
+    this.combatReadyTimer = 4.0;
+    const mapping = SKILL_SHEET_MAP[skillId];
+    if (!mapping || !this.scene.textures.exists(mapping.sheet)) return;
+    const rowBase = mapping.row * 4;
+    const offset = isCombo ? 2 : 0;
+    this.activeSkillAnim = {
+      textureKey: mapping.sheet,
+      windupFrame: rowBase + offset,
+      impactFrame: rowBase + offset + 1,
+      timer: durationSec,
+      duration: durationSec,
+      flipLeft: Math.cos(aimAngle) < -0.15 ? true : Math.cos(aimAngle) > 0.15 ? false : this.facingLeft,
+    };
+  }
+
+  public markCombatAction(): void {
+    this.combatReadyTimer = 3.8;
   }
 
   public setPosition(x: number, y: number): void {
@@ -70,8 +155,62 @@ export class Player {
   public setFacingFromAngle(angle: number): void {
     this.facingAngle = angle;
     const cos = Math.cos(angle);
-    if (cos < -0.15) this.facingLeft = true;
-    else if (cos > 0.15) this.facingLeft = false;
+    if (cos < -0.22) this.facingLeft = true;
+    else if (cos > 0.22) this.facingLeft = false;
+  }
+
+  /**
+   * Maps facingAngle to Row 1 directional idle frame (0..4) + horizontal flip for West/SW/NW.
+   */
+  private getDirectionalIdlePose(): { frame: number; flipLeft: boolean } {
+    // Normalize angle to [-PI, PI], where 0 = East, +PI/2 = South, -PI/2 = North
+    const deg = Phaser.Math.RadToDeg(Phaser.Math.Angle.Wrap(this.facingAngle));
+    // South: 67.5 .. 112.5
+    if (deg >= 67.5 && deg <= 112.5) return { frame: 0, flipLeft: false };
+    // Southeast: 22.5 .. 67.5
+    if (deg > 22.5 && deg < 67.5) return { frame: 1, flipLeft: false };
+    // Southwest: 112.5 .. 157.5 -> SE flipped horizontally
+    if (deg > 112.5 && deg < 157.5) return { frame: 1, flipLeft: true };
+    // East: -22.5 .. 22.5
+    if (deg >= -22.5 && deg <= 22.5) return { frame: 2, flipLeft: false };
+    // West: > 157.5 or < -157.5 -> East flipped horizontally
+    if (deg >= 157.5 || deg <= -157.5) return { frame: 2, flipLeft: true };
+    // Northeast: -67.5 .. -22.5
+    if (deg >= -67.5 && deg < -22.5) return { frame: 3, flipLeft: false };
+    // Northwest: -157.5 .. -112.5 -> NE flipped horizontally
+    if (deg > -157.5 && deg <= -112.5) return { frame: 3, flipLeft: true };
+    // North: -112.5 .. -67.5
+    return { frame: 4, flipLeft: false };
+  }
+
+  /**
+   * Spawns subtle pixel-crisp dust puffs at Raseo's feet when starting to run, turning sharply, or planting feet.
+   */
+  private spawnFootDust(dirX: number, dirY: number, count = 2): void {
+    const baseAng = Math.atan2(-dirY, -dirX);
+    for (let i = 0; i < count; i++) {
+      const ang = baseAng + (Math.random() - 0.5) * 1.1;
+      const dist = 7 + Math.random() * 9;
+      const size = 2.2 + Math.random() * 1.8;
+      const dust = this.scene.add.circle(
+        this.x + (Math.random() - 0.5) * 6,
+        this.y - 2,
+        size,
+        0xdcd2bc,
+        0.55
+      );
+      dust.setDepth(this.y - 2);
+      this.scene.tweens.add({
+        targets: dust,
+        x: dust.x + Math.cos(ang) * dist,
+        y: dust.y + Math.sin(ang) * (dist * 0.6) - 3,
+        scale: 0.25,
+        alpha: 0,
+        duration: 210 + Math.random() * 90,
+        ease: 'Quad.easeOut',
+        onComplete: () => dust.destroy(),
+      });
+    }
   }
 
   public update(
@@ -83,10 +222,15 @@ export class Player {
   ): void {
     const move = inputManager.getMoveVector();
     const stats = gameStore.getStats();
-
     const hasSheet = this.scene.textures.exists('raseo_actions');
+
+    if (this.dustCooldown > 0) this.dustCooldown = Math.max(0, this.dustCooldown - dtSec);
+    if (this.combatReadyTimer > 0) this.combatReadyTimer = Math.max(0, this.combatReadyTimer - dtSec);
+    if (combat.isAttackAnimating) this.combatReadyTimer = 3.8;
+
+    // Row 4 Frames 1-3 (indices 18..20) for Dash / Roll afterimage ghost
     const ghostFrame = hasSheet
-      ? 4 + Math.min(3, Math.floor(dodge.progress * 4))
+      ? 18 + Math.min(2, Math.floor(dodge.progress * 3))
       : undefined;
     const dodgeFacingLeft = dodge.isDodging
       ? dodge.dirX < -0.15
@@ -95,6 +239,7 @@ export class Player {
           ? false
           : this.facingLeft
       : this.facingLeft;
+
     const dodgeVel = dodge.update(
       dtSec,
       this.scene,
@@ -103,11 +248,12 @@ export class Player {
       this.sprite.texture.key,
       ghostFrame,
       dodgeFacingLeft,
-      hasSheet ? 0.88 : 1
+      hasSheet ? this.baseScale : 1
     );
 
     let dx = 0;
     let dy = 0;
+    const moveMag = Math.hypot(move.x, move.y);
     let moving = false;
 
     if (dodgeVel) {
@@ -115,69 +261,170 @@ export class Player {
       dy = dodgeVel.vy * dtSec;
       moving = true;
       this.setFacingFromAngle(Math.atan2(dodgeVel.vy, dodgeVel.vx));
-    } else if (Math.hypot(move.x, move.y) > 0.05) {
-      dx = move.x * stats.moveSpeed * dtSec;
-      dy = move.y * stats.moveSpeed * dtSec;
+    } else if (moveMag > 0.05) {
+      // Slight speed softening during sword swing so strikes feel grounded
+      const swingFactor = combat.isAttackAnimating ? 0.52 : 1.0;
+      dx = move.x * stats.moveSpeed * swingFactor * dtSec;
+      dy = move.y * stats.moveSpeed * swingFactor * dtSec;
       moving = true;
       this.setFacingFromAngle(Math.atan2(move.y, move.x));
     }
 
+    const oldX = this.x;
+    const oldY = this.y;
     if (dx !== 0 || dy !== 0) {
       const next = collision.moveCircle(this.x, this.y, dx, dy, this.radius);
       this.x = next.x;
       this.y = next.y;
     }
+    const movedDist = Math.hypot(this.x - oldX, this.y - oldY);
+    const actuallyMoving = movedDist > 0.15;
 
-    if (this.whirlwindTimer > 0) {
-      this.whirlwindTimer = Math.max(0, this.whirlwindTimer - dtSec);
+    // Emit subtle dust puffs on run start or sharp direction change
+    if (actuallyMoving && !dodge.isDodging) {
+      const dirX = (this.x - oldX) / movedDist;
+      const dirY = (this.y - oldY) / movedDist;
+      const dot = dirX * this.prevMoveDirX + dirY * this.prevMoveDirY;
+      if ((!this.wasMoving || dot < 0.25) && this.dustCooldown <= 0) {
+        this.spawnFootDust(dirX, dirY, !this.wasMoving ? 3 : 2);
+        this.dustCooldown = 0.18;
+      }
+      this.prevMoveDirX = dirX;
+      this.prevMoveDirY = dirY;
     }
+    this.wasMoving = actuallyMoving;
 
-    if (hasSheet) {
-      const baseScale = 0.88;
-      this.sprite.setFlipX(this.facingLeft);
-
-      if (this.whirlwindTimer > 0) {
-        // Row 4 (frames 12..15): rapid looping 360° Whirlwind spin!
-        const elapsed = this.whirlwindDuration - this.whirlwindTimer;
-        const frameIdx = 12 + (Math.floor(elapsed * 16) % 4);
-        this.sprite.setTexture('raseo_actions', frameIdx);
-        this.sprite.setScale(baseScale, baseScale);
-      } else if (dodge.isDodging) {
-        // Row 2 (frames 4..7): sequential 4-frame Dash / Roll!
-        const f = Math.min(3, Math.floor(dodge.progress * 4));
-        this.sprite.setTexture('raseo_actions', 4 + f);
-        this.sprite.setScale(baseScale, baseScale);
-      } else if (combat.isAttackAnimating) {
-        // Row 3 (frames 8..11): sequential 4-frame Basic Sword Attack (wide cyan arc on frame 10!)
-        const f = Math.min(3, Math.floor(combat.attackAnimProgress * 4));
-        this.sprite.setTexture('raseo_actions', 8 + f);
-        this.sprite.setScale(baseScale, baseScale);
-      } else if (moving) {
-        // Row 1 (frames 0..3): smooth 4-frame Walk Cycle!
-        this.walkClock += dtSec;
-        if (this.walkClock >= 0.115) {
-          this.walkClock = 0;
-          this.walkFrame = (this.walkFrame + 1) % 4;
-        }
-        this.sprite.setTexture('raseo_actions', this.walkFrame);
-        this.sprite.setScale(baseScale, baseScale);
-      } else {
-        // Stationary: pause cleanly on standing Frame 0 with subtle idle breathing!
-        this.idleClock += dtSec;
-        this.walkFrame = 0;
-        this.sprite.setTexture('raseo_actions', 0);
-        const breatheY = baseScale * (1 + Math.sin(this.idleClock * 3.1) * 0.018);
-        this.sprite.setScale(baseScale, breatheY);
+    // Active Skill Sheet animation timer
+    if (this.activeSkillAnim) {
+      this.activeSkillAnim.timer -= dtSec;
+      if (this.activeSkillAnim.timer <= 0) {
+        this.activeSkillAnim = null;
       }
     }
 
-    // Subtle shimmer during dodge i-frames
-    this.sprite.setAlpha(dodge.isInvulnerable ? 0.82 + Math.sin(timeMs * 0.045) * 0.16 : 1);
+    // Whirlwind timers
+    let whirlwindActive = false;
+    let whirlwindFinishing = false;
+    if (this.whirlwindTimer > 0) {
+      this.whirlwindTimer = Math.max(0, this.whirlwindTimer - dtSec);
+      whirlwindActive = true;
+    } else if (this.whirlwindFinishTimer > 0) {
+      this.whirlwindFinishTimer = Math.max(0, this.whirlwindFinishTimer - dtSec);
+      whirlwindFinishing = true;
+    }
 
-    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+    let flipLeft = this.facingLeft;
+    let scaleY = this.baseScale;
+    let bobOffsetY = 0;
+
+    if (hasSheet) {
+      if (this.activeSkillAnim && this.scene.textures.exists(this.activeSkillAnim.textureKey)) {
+        // Dedicated 2-frame skill / Rank 3 combo sprite from Skill Sheets 1-3!
+        const prog = 1 - this.activeSkillAnim.timer / this.activeSkillAnim.duration;
+        const frameIdx =
+          prog < 0.34 ? this.activeSkillAnim.windupFrame : this.activeSkillAnim.impactFrame;
+        this.sprite.setOrigin(0.5, this.skillFootOriginY);
+        this.sprite.setTexture(this.activeSkillAnim.textureKey, frameIdx);
+        flipLeft = this.activeSkillAnim.flipLeft;
+      } else {
+        this.sprite.setOrigin(0.5, this.footOriginY);
+        if (whirlwindActive) {
+          // Row 4 Frames 4-5 (indices 21..22): rapid looping 360° Whirlwind spin
+          const elapsed = this.whirlwindDuration - this.whirlwindTimer;
+          const frameIdx = 21 + (Math.floor(elapsed * 15) % 2);
+          this.sprite.setTexture('raseo_actions', frameIdx);
+          flipLeft = this.facingLeft;
+        } else if (whirlwindFinishing) {
+          // Row 4 Frame 6 (index 23): Whirlwind finish recovery pose
+          this.sprite.setTexture('raseo_actions', 23);
+          flipLeft = this.facingLeft;
+        } else if (dodge.isDodging) {
+          // Row 4 Frames 1-3 (indices 18..20): Low Roll / Dash!
+          const f = Math.min(2, Math.floor(dodge.progress * 3));
+          this.sprite.setTexture('raseo_actions', 18 + f);
+          flipLeft = dodgeFacingLeft;
+        } else if (combat.isAttackAnimating) {
+          // Row 3 (indices 12..17): 6-frame Sword Attack Combo!
+          // Frame 1 (12) wind-up, 2-3 (13-14) forward cyan slash, 4-5 (15-16) heavy downward arc, 6 (17) recovery
+          const f = Math.min(5, Math.floor(combat.attackAnimProgress * 6));
+          this.sprite.setTexture('raseo_actions', 12 + f);
+          flipLeft = this.facingLeft;
+        } else if (actuallyMoving) {
+          // Row 2 (indices 6..11): Stride-synced 6-frame Run Cycle (~12 FPS at base speed ~140px/s -> ~11.6px/frame)
+          const stridePerFrame = 11.4;
+          const prevFrame = this.runFrame;
+          this.strideAccum += movedDist / stridePerFrame;
+          if (this.strideAccum >= 1) {
+            const steps = Math.floor(this.strideAccum);
+            this.strideAccum -= steps;
+            this.runFrame = (this.runFrame + steps) % 6;
+            // Tiny dust puff on strong foot-plant frames (frames 2 and 5 of run cycle)
+            if ((this.runFrame === 1 || this.runFrame === 4) && prevFrame !== this.runFrame && this.dustCooldown <= 0) {
+              this.spawnFootDust(this.prevMoveDirX, this.prevMoveDirY, 1);
+              this.dustCooldown = 0.24;
+            }
+          }
+          this.sprite.setTexture('raseo_actions', 6 + this.runFrame);
+          flipLeft = this.facingLeft;
+        } else {
+          // Row 1 (indices 0..5): Directional Idle or Combat Ready Stance (Frame 5) + 6-frame subtle idle bobbing
+          this.idleClock += dtSec;
+          this.runFrame = 0;
+          this.strideAccum = 0;
+
+          if (this.combatReadyTimer > 0) {
+            this.sprite.setTexture('raseo_actions', 5);
+            flipLeft = this.facingLeft;
+          } else {
+            const pose = this.getDirectionalIdlePose();
+            this.sprite.setTexture('raseo_actions', pose.frame);
+            flipLeft = pose.flipLeft;
+          }
+
+          // Subtle 6-frame idle breathing/bobbing cycle anchored strictly at bottom feet
+          const bobStep = Math.floor(this.idleClock * 6) % 6;
+          const bobCurve = [0, 0.008, 0.016, 0.02, 0.012, 0.004][bobStep];
+          scaleY = this.baseScale * (1 + bobCurve);
+          bobOffsetY = 0; // Origin stays glued to bottom center feet!
+        }
+      }
+
+      // Clean horizontal mirroring via negative scaleX (exact scaleX(-1) equivalent)
+      this.sprite.setFlipX(false);
+      this.sprite.setScale(flipLeft ? -this.baseScale : this.baseScale, scaleY);
+    }
+
+    // Subtle shimmer during dodge i-frames
+    this.sprite.setAlpha(dodge.isInvulnerable ? 0.8 + Math.sin(timeMs * 0.05) * 0.18 : 1);
+
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y + bobOffsetY));
     this.sprite.setDepth(this.y);
+
+    // Shadow subtly compresses when rolling or idle-breathing
+    const shScale = dodge.isDodging ? 0.48 : 0.56;
+    this.shadow.setScale(shScale, 0.44);
     this.shadow.setPosition(Math.round(this.x - 4), Math.round(this.y + 2));
     this.shadow.setDepth(this.y - 10);
+
+    // Dynamic 360-degree swirling cyan wind vortex layered with Row 4 Whirlwind spin!
+    this.whirlwindGfx.clear();
+    if (whirlwindActive || whirlwindFinishing) {
+      const fade = whirlwindActive ? 1 : this.whirlwindFinishTimer / 0.14;
+      const spin = timeMs * 0.024;
+      this.whirlwindGfx.setDepth(this.y + 6);
+      for (let i = 0; i < 3; i++) {
+        const a0 = spin + (i * Math.PI * 2) / 3;
+        const r = 24 + i * 7;
+        this.whirlwindGfx.lineStyle(4, 0x3ce8ff, 0.34 * fade);
+        this.whirlwindGfx.beginPath();
+        this.whirlwindGfx.arc(this.x, this.y - 16, r, a0, a0 + 1.85);
+        this.whirlwindGfx.strokePath();
+        this.whirlwindGfx.lineStyle(1.6, 0xd4ffff, 0.82 * fade);
+        this.whirlwindGfx.beginPath();
+        this.whirlwindGfx.arc(this.x, this.y - 16, r - 2, a0 + 0.15, a0 + 1.65);
+        this.whirlwindGfx.strokePath();
+      }
+    }
 
     // Aegis Pulse golden barrier aura
     this.aegisGfx.clear();
@@ -187,13 +434,14 @@ export class Player {
       this.aegisGfx.strokeCircle(this.x, this.y - 16, pulse);
       this.aegisGfx.lineStyle(1.5, 0xfff6c7, 0.75);
       this.aegisGfx.strokeCircle(this.x, this.y - 16, pulse);
-      this.aegisGfx.setDepth(this.y + 4);
+      this.aegisGfx.setDepth(this.y + 8);
     }
   }
 
   public destroy(): void {
     this.sprite.destroy();
     this.shadow.destroy();
+    this.whirlwindGfx.destroy();
     this.aegisGfx.destroy();
   }
 }

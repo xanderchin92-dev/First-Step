@@ -200,21 +200,34 @@ export class VillageScene extends Phaser.Scene {
       },
     });
 
-    // Dungeon Portal Archway positioned cleanly LEFT of Elder Rowan's Town Hall!
-    const portalShadow = this.add.image(VILLAGE_PORTAL.x - 10, VILLAGE_PORTAL.y + 4, 'shadow_soft_oval');
-    portalShadow.setScale(0.56, 0.52);
+    // Upgraded Glowing Cyan Ancient Runic Portal Archway positioned cleanly LEFT of Elder Rowan's Town Hall!
+    const portalShadow = this.add.image(VILLAGE_PORTAL.x - 8, VILLAGE_PORTAL.y + 4, 'shadow_angled_soft');
+    portalShadow.setScale(1.65, 1.15);
     portalShadow.setDepth(-30);
 
-    const portalImg = this.add.image(VILLAGE_PORTAL.x, VILLAGE_PORTAL.y, 'prop_portal');
+    const hasRunicPortal = this.textures.exists('world_dungeon_portal_arch');
+    const portalImg = this.add.image(
+      VILLAGE_PORTAL.x,
+      VILLAGE_PORTAL.y,
+      hasRunicPortal ? 'world_dungeon_portal_arch' : 'prop_portal'
+    );
     portalImg.setOrigin(0.5, 0.88);
-    portalImg.setScale(1.22);
+    portalImg.setScale(hasRunicPortal ? 0.96 : 1.22);
     portalImg.setDepth(VILLAGE_PORTAL.y);
 
-    this.portalGlow = this.add.image(VILLAGE_PORTAL.x, VILLAGE_PORTAL.y - 30, 'glow_warm_point');
-    this.portalGlow.setTint(0x52f2d8);
+    // Dynamic aqua-cyan light spilling from the runic archway onto the surrounding stone & grass
+    const portalGroundGlow = this.add.image(VILLAGE_PORTAL.x, VILLAGE_PORTAL.y + 2, 'glow_warm_point');
+    portalGroundGlow.setTint(0x36ebff);
+    portalGroundGlow.setBlendMode(Phaser.BlendModes.ADD);
+    portalGroundGlow.setAlpha(0.36);
+    portalGroundGlow.setScale(1.35, 0.72);
+    portalGroundGlow.setDepth(VILLAGE_PORTAL.y - 4);
+
+    this.portalGlow = this.add.image(VILLAGE_PORTAL.x, VILLAGE_PORTAL.y - 34, 'glow_warm_point');
+    this.portalGlow.setTint(0x4cf4ff);
     this.portalGlow.setBlendMode(Phaser.BlendModes.ADD);
-    this.portalGlow.setAlpha(0.5);
-    this.portalGlow.setScale(1.1);
+    this.portalGlow.setAlpha(0.58);
+    this.portalGlow.setScale(1.25);
     this.portalGlow.setDepth(6300);
 
     this.add
@@ -312,10 +325,39 @@ export class VillageScene extends Phaser.Scene {
       this.add.image(gx, gy, 'prop_grass_tuft').setDepth(-39);
     }
 
-    // Layered storytelling props (stalls, barrels, crates, clotheslines, lampposts, walls, bushes)
+    // Layered storytelling props mapped to upgraded Sea of Stars assets (flowering bushes, stone walls, warm lanterns, barrels, urns)
+    const upgradePropTexture = (
+      tex: string
+    ): { key: string; scale: number; shadowScale?: [number, number]; originY: number } => {
+      if ((tex === 'prop_bush_0' || tex === 'prop_bush_1') && this.textures.exists('world_flower_bush')) {
+        return { key: 'world_flower_bush', scale: 0.78, shadowScale: [0.68, 0.48], originY: 0.88 };
+      }
+      if (tex === 'prop_stone_wall_h' && this.textures.exists('world_stone_wall')) {
+        return { key: 'world_stone_wall', scale: 0.74, shadowScale: [1.05, 0.55], originY: 0.86 };
+      }
+      if (tex === 'prop_hd_lamppost' && this.textures.exists('world_lantern')) {
+        return { key: 'world_lantern', scale: 0.76, shadowScale: [0.46, 0.34], originY: 0.92 };
+      }
+      if (tex === 'prop_barrels' && this.textures.exists('world_obj_barrel')) {
+        return { key: 'world_obj_barrel', scale: 0.88, shadowScale: [0.48, 0.34], originY: 0.9 };
+      }
+      if (tex === 'prop_clay_pots' && this.textures.exists('world_obj_urn')) {
+        return { key: 'world_obj_urn', scale: 0.86, shadowScale: [0.42, 0.32], originY: 0.9 };
+      }
+      return { key: tex, scale: 1, originY: 0.9 };
+    };
+
     for (const prop of VILLAGE_PROPS) {
-      const img = this.add.image(prop.x, prop.y, prop.texture);
-      img.setOrigin(0.5, 0.9);
+      const upgraded = upgradePropTexture(prop.texture);
+      if (upgraded.shadowScale) {
+        const sh = this.add.image(prop.x - 4, prop.y + 2, 'shadow_angled_soft');
+        sh.setScale(upgraded.shadowScale[0], upgraded.shadowScale[1]);
+        sh.setDepth(prop.y - 12);
+      }
+
+      const img = this.add.image(prop.x, prop.y, upgraded.key);
+      img.setOrigin(0.5, upgraded.originY);
+      img.setScale(upgraded.scale);
       img.setDepth(prop.y); // Strict Y-sorting!
 
       if (prop.animatedClothesline) {
@@ -334,11 +376,11 @@ export class VillageScene extends Phaser.Scene {
 
       if (prop.pointLight) {
         this.lighting.addWarmPointLight(
-          prop.x + prop.pointLight.dx,
+          prop.x + prop.pointLight.dx + (upgraded.key === 'world_lantern' ? 8 : 0),
           prop.y + prop.pointLight.dy,
-          prop.pointLight.scale,
-          prop.pointLight.alpha,
-          0.06,
+          prop.pointLight.scale * 1.15,
+          prop.pointLight.alpha * 1.12,
+          0.07,
           0.006
         );
       }
@@ -362,40 +404,41 @@ export class VillageScene extends Phaser.Scene {
       }
     }
 
-    // Interior layered groves filling empty grass with dappled shadows (oak, cypress & pine)
+    // Interior layered groves tucked into grassy pockets well away from all village roads & NPC doorways!
     const groves: Array<[number, number, 'oak' | 'pine' | 'cypress']> = [
-      // Upper terrace groves framing Dojo, Dungeon Gate, Elder Rowan & Blacksmith
-      [152, 186, 'cypress'],
-      [176, 240, 'oak'],
-      [428, 174, 'oak'],
-      [626, 174, 'cypress'],
-      [888, 176, 'cypress'],
-      [1106, 174, 'oak'],
-      [1278, 198, 'cypress'],
-      [1264, 344, 'oak'],
-      // Mid-west & mid-east woodland meadows
-      [164, 446, 'oak'],
-      [204, 578, 'cypress'],
-      [152, 656, 'oak'],
-      [482, 428, 'cypress'],
-      [548, 446, 'oak'],
-      [854, 434, 'oak'],
-      [918, 456, 'cypress'],
-      [1044, 454, 'oak'],
-      // Brookside & Southern village groves
-      [1236, 422, 'cypress'],
+      // Upper terrace outer groves (keeping Dojo, Dungeon Gate, Elder Rowan & Blacksmith wide open)
+      [148, 178, 'cypress'],
+      [164, 242, 'oak'],
+      [426, 166, 'oak'],
+      [626, 164, 'cypress'],
+      [882, 166, 'cypress'],
+      [1106, 168, 'oak'],
+      [1278, 196, 'cypress'],
+      [1264, 348, 'oak'],
+      // Mid-west & mid-east grassy meadows (cleared well back from all winding roads!)
+      [154, 444, 'oak'],
+      [168, 578, 'cypress'],
+      [146, 658, 'oak'],
+      [464, 408, 'cypress'],
+      [554, 412, 'oak'],
+      [842, 410, 'oak'],
+      [902, 414, 'cypress'],
+      // Brookside & Southern village outer groves (leaving Old Finn, Mirella & Irin approaches wide open!)
+      [1246, 422, 'cypress'],
       [1288, 514, 'oak'],
-      [1264, 624, 'pine'],
-      [184, 868, 'oak'],
-      [346, 882, 'cypress'],
-      [482, 862, 'oak'],
-      [618, 898, 'cypress'],
-      [892, 884, 'oak'],
-      [1032, 886, 'cypress'],
-      [1054, 608, 'oak'],
+      [1276, 616, 'pine'],
+      [182, 874, 'oak'],
+      [346, 886, 'cypress'],
+      [482, 874, 'oak'],
+      [618, 902, 'cypress'],
+      [892, 888, 'oak'],
+      [1032, 888, 'cypress'],
+      [996, 616, 'oak'],
     ];
     trees.push(...groves);
 
+    const hasOak = this.textures.exists('world_oak_tree');
+    const hasPine = this.textures.exists('world_pine_tree');
     for (const [tx, ty, kind] of trees) {
       // Keep both wooden bridge crossings & brook clear
       if (
@@ -404,10 +447,25 @@ export class VillageScene extends Phaser.Scene {
       ) {
         continue;
       }
-      const tex =
-        kind === 'oak' ? 'prop_hd_oak' : kind === 'cypress' ? 'prop_hd_cypress' : 'prop_hd_pine';
+      const useOak = kind === 'oak';
+      const tex = useOak
+        ? hasOak
+          ? 'world_oak_tree'
+          : 'prop_hd_oak'
+        : hasPine
+          ? 'world_pine_tree'
+          : kind === 'cypress'
+            ? 'prop_hd_cypress'
+            : 'prop_hd_pine';
+
+      // Soft borderless angled drop shadow rgba(15, 22, 38, 0.45) skewed slightly down-left
+      const tShadow = this.add.image(tx - 8, ty + 2, 'shadow_angled_soft');
+      tShadow.setScale(useOak ? 1.52 : 0.86, useOak ? 1.05 : 0.68);
+      tShadow.setDepth(ty - 14);
+
       const tree = this.add.image(tx, ty, tex);
-      tree.setOrigin(0.5, 0.88);
+      tree.setOrigin(0.5, 0.91);
+      tree.setScale(useOak ? 0.98 : 0.96);
       tree.setDepth(ty); // Strict Y-sorting so Raseo walks behind canopy & in front of trunk!
       this.collision.addSolid(tx - 12, ty - 14, 24, 14);
     }
@@ -481,12 +539,14 @@ export class VillageScene extends Phaser.Scene {
       }),
       eventBus.on('player:attack', () => {
         if (!this.scene.isActive()) return;
+        this.player.markCombatAction();
         this.combat.tryBasicAttack(
           this.player.x,
           this.player.y,
           this.player.facingAngle,
           [this.dummyTarget],
-          true
+          true,
+          () => ({ x: this.player.x, y: this.player.y })
         );
       }),
       eventBus.on('player:skill', (slot) => {
@@ -502,6 +562,7 @@ export class VillageScene extends Phaser.Scene {
           getFacingAngle: () => this.player.facingAngle,
           getTargets: () => [this.dummyTarget],
           onWhirlwind: (dur) => this.player.triggerWhirlwind(dur),
+          onSkillAnim: (id, combo, ang, dur) => this.player.triggerSkillAnim(id, combo, ang, dur),
         });
       }),
       eventBus.on('player:usePotion', () => {
@@ -525,6 +586,7 @@ export class VillageScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       for (const fn of this.unsubs) fn();
       this.unsubs = [];
+      this.combat.destroy();
       this.lighting.destroy();
       this.cameraCtrl.destroy();
       this.interactables.clearAll();
@@ -543,14 +605,18 @@ export class VillageScene extends Phaser.Scene {
     this.skills.update(dtSec);
     this.player.update(dtSec, time, this.collision, this.dodge, this.combat);
 
-    // Auto-attack training dummy when standing right next to it
-    if (Math.hypot(this.player.x - VILLAGE_DUMMY.x, this.player.y - VILLAGE_DUMMY.y) <= 44) {
+    // Optional Auto-Attack on training dummy (OFF by default; toggleable in Settings)
+    if (
+      gameStore.save.settings.autoAttack &&
+      Math.hypot(this.player.x - VILLAGE_DUMMY.x, this.player.y - VILLAGE_DUMMY.y) <= 44
+    ) {
       this.combat.tryBasicAttack(
         this.player.x,
         this.player.y,
         this.player.facingAngle,
         [this.dummyTarget],
-        false
+        false,
+        () => ({ x: this.player.x, y: this.player.y })
       );
     }
 

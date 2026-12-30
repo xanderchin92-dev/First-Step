@@ -83,10 +83,12 @@ export class BossEntity extends MonsterEntity {
             16
           );
           if (hittingTaunt) return;
-          const dist = Math.hypot(ctx.playerX - this.x, ctx.playerY - this.y);
-          const ang = Math.atan2(ctx.playerY - this.y, ctx.playerX - this.x);
+          const live = ctx.getPlayerPos();
+          if (!ctx.collision.hasLineOfSight(this.x, this.y, live.x, live.y)) return;
+          const dist = Math.hypot(live.x - this.x, live.y - this.y);
+          const ang = Math.atan2(live.y - this.y, live.x - this.x);
           const diff = Math.abs(Phaser.Math.Angle.Wrap(ang - angle));
-          if (dist <= this.def.telegraphRadius * 1.18 && diff <= 0.72) {
+          if (dist <= this.def.telegraphRadius * 1.12 && diff <= 0.65) {
             ctx.onHitPlayer(Math.round(this.def.att * 1.15));
           }
         }
@@ -101,7 +103,8 @@ export class BossEntity extends MonsterEntity {
         if (!this.alive) return;
         this.vfx.spawnAdditiveRing(aimX, aimY, 52, 0xff4252, 0xffe466, 280);
         if (hittingTaunt) return;
-        if (Math.hypot(ctx.playerX - aimX, ctx.playerY - aimY) <= 52) {
+        const live = ctx.getPlayerPos();
+        if (Math.hypot(live.x - aimX, live.y - aimY) <= 46) {
           ctx.onHitPlayer(Math.round(this.def.att * 1.1));
         }
       });

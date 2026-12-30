@@ -453,7 +453,13 @@ class GameStore {
       didRestore = true;
     }
     if (!didRestore) {
-      this.pushToast('Already at full vitality!', 'sky');
+      if (item.healHp && !item.restoreMp) {
+        this.pushToast('HP is already full!', 'sky');
+      } else if (item.restoreMp && !item.healHp) {
+        this.pushToast('MP is already full!', 'sky');
+      } else {
+        this.pushToast('HP & MP are already full!', 'sky');
+      }
       return false;
     }
     this.save.inventory[itemId] -= 1;

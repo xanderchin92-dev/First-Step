@@ -1,16 +1,44 @@
 import Phaser from 'phaser';
 
 /**
- * Preloads all extracted 16-bit character sheets, Raseo's 4x4 action spritesheet,
- * and village landmark buildings cleanly across scenes.
+ * Preloads Raseo's upgraded 4x6 Action Sprite Sheet (24 frames, 128x92 each),
+ * all NPC sprites, and all 23 extracted Sea of Stars world/monster/VFX/breakable assets.
  */
 export function preloadCharacterAndBuildingAssets(scene: Phaser.Scene): void {
-  // Raseo 4x4 Action Sprite Sheet (Row 1 Walk, Row 2 Dash, Row 3 Basic Attack, Row 4 Whirlwind)
+  // Raseo 4x6 Action Sprite Sheet (6 cols x 4 rows = 24 frames, bottom-center foot anchored):
+  // Row 1 (0..5): Idle South, SE, East, NE, North, Combat Ready Stance
+  // Row 2 (6..11): 6-frame Run Cycle (~12 FPS)
+  // Row 3 (12..17): 6-frame Sword Attack Combo (hits strictly on Frame 3=14 & Frame 5=16)
+  // Row 4 (18..23): Dash/Roll (18..20) & Whirlwind Spin (21..22 loop, 23 finish)
   if (!scene.textures.exists('raseo_actions')) {
     scene.load.spritesheet('raseo_actions', '/assets/sprites/raseo/raseo_sheet.png', {
-      frameWidth: 104,
-      frameHeight: 74,
+      frameWidth: 128,
+      frameHeight: 92,
     });
+  }
+
+  // Raseo Skill Sheets 1, 2, 3 (each 4 cols x 3 rows = 12 frames, 192x124 per frame, foot-anchored):
+  // Frames 0-1 = Base Skill, Frames 2-3 = Rank 3 Combo per row!
+  for (const idx of [1, 2, 3]) {
+    const key = `raseo_skills_${idx}`;
+    if (!scene.textures.exists(key)) {
+      scene.load.spritesheet(key, `/assets/sprites/raseo/skills_sheet_${idx}.png`, {
+        frameWidth: 192,
+        frameHeight: 124,
+      });
+    }
+  }
+
+  // Pet Familiar Sprite Sheets 1 & 2 (each 4 cols x 3 rows = 12 frames, 96x84 per frame):
+  // Frame 0 Idle, Frame 1 Move/Fly, Frame 2 Basic Attack/Action, Frame 3 Signature Skill VFX
+  for (const idx of [1, 2]) {
+    const key = `pets_sheet_${idx}`;
+    if (!scene.textures.exists(key)) {
+      scene.load.spritesheet(key, `/assets/sprites/pets/pets_sheet_${idx}.png`, {
+        frameWidth: 96,
+        frameHeight: 84,
+      });
+    }
   }
 
   // Sheet 1: Main Characters (Raseo, Elder Rowan, Mirella, Irin, Tiffany, Garrick)
@@ -32,7 +60,38 @@ export function preloadCharacterAndBuildingAssets(scene: Phaser.Scene): void {
     ['sheet_villager_4', '/assets/sprites/npcs/villager_4.png'],
   ];
 
-  for (const [key, url] of [...sheet1, ...sheet2]) {
+  // Upgraded Sea of Stars World / Architecture / Foliage / Monsters / VFX / Breakables
+  const worldAssets: Array<[string, string]> = [
+    // Row 1: Dungeon Architecture
+    ['world_dungeon_flagstone', '/assets/world/dungeon_flagstone.png'],
+    ['world_dungeon_pillar', '/assets/world/dungeon_pillar.png'],
+    ['world_dungeon_stairs', '/assets/world/dungeon_stairs.png'],
+    ['world_dungeon_cliff_block', '/assets/world/dungeon_cliff_block.png'],
+    ['world_dungeon_portal_arch', '/assets/world/dungeon_portal_arch.png'],
+    // Row 2: Village & Foliage
+    ['world_oak_tree', '/assets/world/village_oak_tree.png'],
+    ['world_pine_tree', '/assets/world/village_pine_tree.png'],
+    ['world_flower_bush', '/assets/world/village_flower_bush.png'],
+    ['world_rope_bridge', '/assets/world/village_rope_bridge.png'],
+    ['world_stone_wall', '/assets/world/village_stone_wall.png'],
+    ['world_lantern', '/assets/world/village_lantern.png'],
+    // Row 3: Upgraded Monsters & Combat VFX
+    ['world_mob_horned_slime', '/assets/world/mob_horned_slime.png'],
+    ['world_mob_forest_brute', '/assets/world/mob_forest_brute.png'],
+    ['world_mob_ruin_beetle', '/assets/world/mob_ruin_beetle.png'],
+    ['world_mob_bramble_beast', '/assets/world/mob_bramble_beast.png'],
+    ['world_vfx_hit_spark', '/assets/world/vfx_hit_spark.png'],
+    ['world_vfx_spore_burst', '/assets/world/vfx_spore_burst.png'],
+    // Row 4: Breakables & Interactive Objects
+    ['world_obj_barrel', '/assets/world/obj_barrel.png'],
+    ['world_obj_urn', '/assets/world/obj_urn.png'],
+    ['world_obj_chest_closed', '/assets/world/obj_chest_closed.png'],
+    ['world_obj_chest_open', '/assets/world/obj_chest_open.png'],
+    ['world_obj_mana_orb', '/assets/world/obj_mana_orb.png'],
+    ['world_obj_coin_pile', '/assets/world/obj_coin_pile.png'],
+  ];
+
+  for (const [key, url] of [...sheet1, ...sheet2, ...worldAssets]) {
     if (!scene.textures.exists(key)) {
       scene.load.image(key, url);
     }
@@ -40,15 +99,15 @@ export function preloadCharacterAndBuildingAssets(scene: Phaser.Scene): void {
 }
 
 /**
- * Registers Phaser sprite animations for Raseo's 4x4 action sheet.
+ * Registers Phaser sprite animations for Raseo's 4x6 action sheet.
  */
 export function ensureRaseoAnimations(scene: Phaser.Scene): void {
   if (!scene.textures.exists('raseo_actions')) return;
-  if (!scene.anims.exists('raseo_walk')) {
+  if (!scene.anims.exists('raseo_run')) {
     scene.anims.create({
-      key: 'raseo_walk',
-      frames: scene.anims.generateFrameNumbers('raseo_actions', { start: 0, end: 3 }),
-      frameRate: 9,
+      key: 'raseo_run',
+      frames: scene.anims.generateFrameNumbers('raseo_actions', { start: 6, end: 11 }),
+      frameRate: 12,
       repeat: -1,
     });
   }

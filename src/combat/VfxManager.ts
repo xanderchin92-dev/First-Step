@@ -225,11 +225,33 @@ export class VfxManager {
   }
 
   /**
-   * Spawns a burst of additive sparks at impact point.
+   * Spawns a pixelated hit-impact spark burst (world_vfx_hit_spark) layered with crisp additive sparks.
    */
   public spawnHitSparks(x: number, y: number, color: number, count = 8): void {
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+    if (this.scene.textures.exists('world_vfx_hit_spark')) {
+      const burst = this.scene.add.image(x, y, 'world_vfx_hit_spark');
+      burst.setBlendMode(Phaser.BlendModes.ADD);
+      burst.setDepth(y + 135);
+      burst.setRotation((Math.random() - 0.5) * 1.4);
+      const startScale = count >= 9 ? 0.56 : 0.42;
+      burst.setScale(startScale * 0.55);
+      if (color !== 0x7df5ff && color !== 0xffffff) {
+        burst.setTint(color);
+      }
+      this.scene.tweens.add({
+        targets: burst,
+        scale: startScale * 1.25,
+        alpha: 0,
+        rotation: burst.rotation + (Math.random() > 0.5 ? 0.35 : -0.35),
+        duration: 195,
+        ease: 'Cubic.easeOut',
+        onComplete: () => burst.destroy(),
+      });
+    }
+
+    const subCount = Math.max(4, Math.min(8, count));
+    for (let i = 0; i < subCount; i++) {
+      const ang = (Math.PI * 2 * i) / subCount + (Math.random() - 0.5) * 0.5;
       const dist = 12 + Math.random() * 18;
       const spark = this.scene.add.rectangle(x, y, 4, 2, i % 2 === 0 ? 0xffffff : color);
       spark.setRotation(ang);
@@ -245,6 +267,31 @@ export class VfxManager {
         ease: 'Quad.easeOut',
         onComplete: () => spark.destroy(),
       });
+    }
+  }
+
+  /**
+   * Spawns a pixelated glowing green spore / poison damage cloud burst (world_vfx_spore_burst).
+   */
+  public spawnSporeBurst(x: number, y: number, scale = 0.85): void {
+    if (this.scene.textures.exists('world_vfx_spore_burst')) {
+      const spore = this.scene.add.image(x, y, 'world_vfx_spore_burst');
+      spore.setBlendMode(Phaser.BlendModes.ADD);
+      spore.setDepth(y + 132);
+      spore.setScale(scale * 0.45);
+      spore.setAlpha(0.95);
+      spore.setRotation((Math.random() - 0.5) * 0.7);
+      this.scene.tweens.add({
+        targets: spore,
+        scale: scale * 1.18,
+        alpha: 0,
+        y: y - 6,
+        duration: 340,
+        ease: 'Cubic.easeOut',
+        onComplete: () => spore.destroy(),
+      });
+    } else {
+      this.spawnAdditiveRing(x, y, 24 * scale, 0x6ef26e, 0xd4ff9c, 260);
     }
   }
 

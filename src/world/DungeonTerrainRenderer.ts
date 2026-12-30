@@ -30,6 +30,10 @@ export interface DungeonDecorAnchors {
   pillars: Array<{ x: number; y: number; tall: boolean }>;
   rubble: Array<{ x: number; y: number }>;
   urns: Array<{ x: number; y: number }>;
+  barrels: Array<{ x: number; y: number }>;
+  manaOrbs: Array<{ x: number; y: number }>;
+  coinPiles: Array<{ x: number; y: number }>;
+  cliffBlocks: Array<{ x: number; y: number }>;
   mushrooms: Array<{ x: number; y: number; tone: 'cyan' | 'emerald' }>;
   bioMoss: Array<{ x: number; y: number }>;
   puddles: Array<{ x: number; y: number }>;
@@ -283,66 +287,70 @@ export function buildDungeonTerrain(
               }
             }
           } else {
-            // MOSSVEIL RUINS: irregular cracked weathered flagstones blended with damp dirt & moss!
+            // MOSSVEIL RUINS: multi-toned, cracked mossy stone flagstones with 3D depth, vine overgrowth & rubble!
             const cellY = Math.floor(wy / 18);
             const stagOff = (cellY % 2) * 11 + Math.floor(hash2d(0, cellY, seed + 5) * 6);
             const cellX = Math.floor((wx + stagOff) / 22);
             const sx = (wx + stagOff) % 22;
             const sy = wy % 18;
             const stoneSeed = hash2d(cellX, cellY, seed + 409);
+            const toneSeed = hash2d(cellX, cellY, seed + 811);
 
-            // Organic dirt & moss seams breaking up stone uniformity (cracked flagstones lead ~75%)
-            const isDirtPatch = !inBossShrine && nBig < 0.23 && nMid < 0.44;
-            const isMossPatch = nBig > 0.64 && nMid > 0.46;
+            // Organic dirt & moss seams breaking up stone uniformity
+            const isDirtPatch = !inBossShrine && nBig < 0.22 && nMid < 0.44;
+            const isMossPatch = nBig > 0.60 && nMid > 0.44;
 
             if (isDirtPatch) {
-              // Damp subterranean soil & gravel
-              r = 66;
+              // Damp subterranean soil & gravel rubble
+              r = 68;
               g = 62;
-              b = 58;
+              b = 54;
               if (nMid > 0.4) {
-                r += 10;
-                g += 9;
-                b += 7;
+                r += 12;
+                g += 11;
+                b += 8;
               }
             } else {
-              // Cracked irregular weathered stone flagstones
+              // Cracked irregular multi-toned stone flagstones
               const isMortar = sx < 2 || sy < 2;
               const isCrack =
-                stoneSeed > 0.62 &&
-                Math.abs(sx - sy - Math.floor((stoneSeed - 0.62) * 20)) < 1.2 &&
-                sx > 5 &&
-                sx < 16;
+                stoneSeed > 0.56 &&
+                Math.abs(sx - sy - Math.floor((stoneSeed - 0.56) * 20)) < 1.35 &&
+                sx > 4 &&
+                sx < 18;
 
               if (isMortar || isCrack) {
-                // Dark mossy mortar & stone fissure
-                r = isMossPatch ? 40 : 46;
-                g = isMossPatch ? 74 : 54;
-                b = isMossPatch ? 60 : 60;
+                // Deep mossy mortar crevices & creeping vine cracks
+                const mossyCrevice = isMossPatch || toneSeed > 0.64;
+                r = mossyCrevice ? 42 : 38;
+                g = mossyCrevice ? 84 : 44;
+                b = mossyCrevice ? 56 : 50;
               } else {
-                const tone = stoneSeed > 0.7 ? 10 : stoneSeed < 0.3 ? -9 : 0;
-                // Cool ancient slate-stone with warm weathered undertone
-                r = (inBossShrine ? 88 : 78) + tone;
-                g = (inBossShrine ? 96 : 86) + tone;
-                b = (inBossShrine ? 102 : 90) + tone;
+                // Multi-toned warm sandstone, weathered olive-slate & cool ruin limestone
+                const warmShift = toneSeed > 0.65 ? 14 : toneSeed < 0.32 ? -8 : 2;
+                const coolShift = toneSeed < 0.32 ? 8 : -4;
+                const tone = stoneSeed > 0.7 ? 12 : stoneSeed < 0.3 ? -10 : 0;
+                r = (inBossShrine ? 96 : 84) + tone + warmShift;
+                g = (inBossShrine ? 100 : 90) + tone + Math.round(warmShift * 0.7);
+                b = (inBossShrine ? 96 : 86) + tone + coolShift;
 
-                // Subtle top-right rim bevel on each stone slab
+                // Crisp top-right sunlit/torched bevel + bottom-left stone depth shadow
                 if (sy === 2 || sx === 20) {
-                  r += 16;
-                  g += 17;
-                  b += 15;
+                  r += 22;
+                  g += 21;
+                  b += 16;
                 } else if (sy === 16 || sx === 2) {
-                  r -= 12;
-                  g -= 12;
-                  b -= 10;
+                  r -= 16;
+                  g -= 15;
+                  b -= 13;
                 }
               }
 
               if (isMossPatch) {
-                // Soft emerald & bioluminescent moss creeping across flagstones
-                r = Math.round(r * 0.45 + 48 * 0.55);
-                g = Math.round(g * 0.45 + 104 * 0.55);
-                b = Math.round(b * 0.45 + 78 * 0.55);
+                // Rich layered moss & vine overgrowth creeping over flagstones
+                r = Math.round(r * 0.42 + 54 * 0.58);
+                g = Math.round(g * 0.42 + 116 * 0.58);
+                b = Math.round(b * 0.42 + 68 * 0.58);
               }
             }
           }
@@ -401,13 +409,17 @@ export function buildDungeonTerrain(
     chunkImg.setDepth(-100);
   }
 
-  // === DISCOVER PROCEDURAL STORYTELLING PROP ANCHORS ===
+  // === DISCOVER STRICT GRID-ALIGNED STORYTELLING PROP ANCHORS (Clean, 50% less clutter!) ===
   const anchors: DungeonDecorAnchors = {
     torches: [],
     hangingVines: [],
     pillars: [],
     rubble: [],
     urns: [],
+    barrels: [],
+    manaOrbs: [],
+    coinPiles: [],
+    cliffBlocks: [],
     mushrooms: [],
     bioMoss: [],
     puddles: [],
@@ -417,95 +429,136 @@ export function buildDungeonTerrain(
     stairs: [],
   };
 
-  // 1. Scan north cliff walls for flickering wall torches & hanging cave vines
+  // Precompute barrier column ranges so NO torches, pillars, or props ever overlap barrier gates!
+  const nearBarrier = (tx: number, ty: number) =>
+    layout.barriers.some(
+      (b) => Math.abs(tx - b.tileX) <= 2 && ty >= b.yStart - 2 && ty <= b.yEnd + 2
+    );
+
+  // 1. Wall torches & hanging vines ONLY on straight interior north walls (solid left & right, floor directly below!)
   for (let ty = 1; ty < rows - 2; ty++) {
     for (let tx = 2; tx < cols - 2; tx++) {
-      if (isWall(tx, ty) && !isWall(tx, ty + 1)) {
+      if (
+        isWall(tx, ty) &&
+        !isWall(tx, ty + 1) &&
+        isWall(tx - 1, ty) &&
+        isWall(tx + 1, ty) &&
+        !nearBarrier(tx, ty)
+      ) {
         const wx = (tx + 0.5) * DUNGEON_TILE;
         const wy = (ty + 0.8) * DUNGEON_TILE;
         const h = hash2d(tx, ty, seed + 501);
-        if (tx % 4 === 2 && h > 0.18) {
+        if (tx % 6 === 2 && h > 0.25) {
           anchors.torches.push({ x: wx, y: wy });
-        } else if (h > 0.56) {
+        } else if (h > 0.72) {
           anchors.hangingVines.push({ x: wx, y: wy + 8 });
         }
       }
     }
   }
 
-  // 2. Place broken stone pillars on interior 2x2 obstacle outcrops & rubble/urns beside walls
+  // 2. Strictly place pillars ONLY on valid solid interior 2x2 stone outcrops,
+  //    and place breakables/decor ONLY on designated safe border/corner floor tiles (50% less clutter!)
   for (let ty = 2; ty < rows - 2; ty++) {
     for (let tx = 2; tx < cols - 2; tx++) {
       const wx = (tx + 0.5) * DUNGEON_TILE;
       const wy = (ty + 0.5) * DUNGEON_TILE;
       const h = hash2d(tx, ty, seed + 733);
+      if (nearBarrier(tx, ty)) continue;
 
-      // Interior isolated pillar rock blocks -> crown with mossy broken stone pillars!
+      // Interior isolated 2x2 solid rock outcrops -> crown cleanly with crumbling carved stone pillar!
       if (
         isWall(tx, ty) &&
+        isWall(tx + 1, ty) &&
+        isWall(tx, ty + 1) &&
+        isWall(tx + 1, ty + 1) &&
         !isWall(tx - 1, ty) &&
         !isWall(tx, ty - 1) &&
-        isWall(tx + 1, ty) &&
-        isWall(tx, ty + 1)
+        !isWall(tx + 2, ty) &&
+        !isWall(tx, ty + 2)
       ) {
         anchors.pillars.push({
           x: (tx + 1) * DUNGEON_TILE,
-          y: (ty + 1.4) * DUNGEON_TILE,
-          tall: h > 0.4,
+          y: (ty + 1.45) * DUNGEON_TILE,
+          tall: h > 0.45,
         });
       }
 
       if (!isWall(tx, ty)) {
+        // Ensure tile is NOT a narrow 1-tile bridge/chokepoint (needs at least 2 adjacent walkable neighbors)
+        const openNeighbors =
+          (!isWall(tx - 1, ty) ? 1 : 0) +
+          (!isWall(tx + 1, ty) ? 1 : 0) +
+          (!isWall(tx, ty - 1) ? 1 : 0) +
+          (!isWall(tx, ty + 1) ? 1 : 0);
+        if (openNeighbors < 2) continue;
+
         const nearWall = isWall(tx, ty - 1) || isWall(tx - 1, ty) || isWall(tx + 1, ty);
-        const nearSpawn = Math.hypot(wx - layout.spawnX, wy - layout.spawnY) < 75;
+        const isSafeCorner =
+          openNeighbors >= 2 &&
+          ((isWall(tx, ty - 1) && (isWall(tx - 1, ty) || isWall(tx + 1, ty))) ||
+            (isWall(tx, ty + 1) && (isWall(tx - 1, ty) || isWall(tx + 1, ty))));
+        const allOpenAround = openNeighbors === 4;
+        const nearSpawn = Math.hypot(wx - layout.spawnX, wy - layout.spawnY) < 88;
         if (nearSpawn) continue;
 
-        if (nearWall && h > 0.78) {
-          anchors.urns.push({ x: wx, y: wy });
-        } else if (nearWall && h > 0.60 && h <= 0.74) {
+        // Inset corner pickup coords slightly toward room center so coins/orbs NEVER clip into walls!
+        const insetX = wx + (isWall(tx - 1, ty) ? 8 : isWall(tx + 1, ty) ? -8 : 0);
+        const insetY = wy + (isWall(tx, ty - 1) ? 8 : isWall(tx, ty + 1) ? -8 : 0);
+
+        if (isSafeCorner && h > 0.80) {
+          anchors.barrels.push({ x: insetX, y: insetY });
+        } else if (isSafeCorner && h < 0.11) {
+          anchors.coinPiles.push({ x: insetX, y: insetY });
+        } else if (isSafeCorner && h >= 0.11 && h < 0.19) {
+          anchors.manaOrbs.push({ x: insetX, y: insetY });
+        } else if (nearWall && !isWall(tx, ty + 1) && h > 0.88) {
+          anchors.urns.push({ x: insetX, y: insetY });
+        } else if (nearWall && !isWall(tx, ty + 1) && h > 0.80 && h <= 0.86) {
           anchors.mushrooms.push({
-            x: wx,
-            y: wy,
-            tone: isDeepwood ? (h > 0.67 ? 'emerald' : 'cyan') : 'cyan',
+            x: insetX,
+            y: insetY,
+            tone: isDeepwood ? (h > 0.83 ? 'emerald' : 'cyan') : 'cyan',
           });
-        } else if (nearWall && h < 0.13) {
-          anchors.rubble.push({ x: wx, y: wy });
-        } else if (!nearWall && h > 0.93) {
+        } else if (nearWall && !isWall(tx, ty + 1) && h < 0.06) {
+          anchors.rubble.push({ x: insetX, y: insetY });
+        } else if (allOpenAround && h > 0.968) {
           anchors.puddles.push({ x: wx, y: wy });
-        } else if (!nearWall && h < 0.04) {
+        } else if (allOpenAround && h < 0.018) {
           anchors.bioMoss.push({ x: wx, y: wy });
-        } else if (!nearWall && h > 0.48 && h < 0.502) {
+        } else if (allOpenAround && h > 0.494 && h < 0.502) {
           anchors.runes.push({ x: wx, y: wy, tone: isDeepwood ? 'amber' : 'cyan' });
         }
       }
     }
   }
 
-  // 3. Place Ancient Archways & Carved Stone Stairs at every barrier passage + Corner Boss shrine
-  for (const b of layout.barriers) {
-    const bx = (b.tileX + 0.5) * DUNGEON_TILE;
-    const by = ((b.yStart + b.yEnd) * 0.5 + 0.5) * DUNGEON_TILE;
-    anchors.stairs.push({ x: bx - 36, y: by });
-    anchors.arches.push({ x: bx, y: by - 12 });
-  }
+  // 3. Boss room framing: glowing center rune + flanking wall torches (NO sideways arches or floating chasm stairs!)
   for (const bc of bossCenters) {
     anchors.runes.push({ x: bc.x, y: bc.y, tone: isDeepwood ? 'amber' : 'cyan' });
-    anchors.torches.push({ x: bc.x - 68, y: bc.y - 54 });
-    anchors.torches.push({ x: bc.x + 68, y: bc.y - 54 });
   }
 
-  // 4. Place narrow rope bridges across narrow vertical tunnels leading to treasure rooms!
   for (const r of layout.rooms) {
     if (r.role === 'treasure') {
-      const bridgeY = r.cy < rows * 0.5 ? (r.y + r.h + 1) * DUNGEON_TILE : (r.y - 1) * DUNGEON_TILE;
-      anchors.bridges.push({ x: (r.cx + 0.5) * DUNGEON_TILE, y: bridgeY });
+      const bridgeTy = r.cy < rows * 0.5 ? r.y + r.h + 1 : r.y - 1;
+      if (bridgeTy > 1 && bridgeTy < rows - 2 && !isWall(r.cx, bridgeTy)) {
+        anchors.bridges.push({ x: (r.cx + 0.5) * DUNGEON_TILE, y: (bridgeTy + 0.5) * DUNGEON_TILE });
+      }
     } else if (r.role === 'boss') {
-      // Frame hidden boss rooms with glowing runes & dramatic flanking torches!
-      const bx = (r.cx + 0.5) * DUNGEON_TILE;
-      const by = (r.cy + 0.5) * DUNGEON_TILE;
-      anchors.arches.push({ x: bx, y: r.y * DUNGEON_TILE + 6 });
-      anchors.torches.push({ x: (r.x + 1.2) * DUNGEON_TILE, y: (r.y + 0.4) * DUNGEON_TILE });
-      anchors.torches.push({ x: (r.x + r.w - 1.2) * DUNGEON_TILE, y: (r.y + 0.4) * DUNGEON_TILE });
+      // Place clean flanking torches on the north wall of hidden boss rooms
+      const northWallY = Math.max(1, r.y - 1);
+      if (isWall(r.x + 1, northWallY)) {
+        anchors.torches.push({
+          x: (r.x + 1.5) * DUNGEON_TILE,
+          y: (northWallY + 0.8) * DUNGEON_TILE,
+        });
+      }
+      if (isWall(r.x + r.w - 2, northWallY)) {
+        anchors.torches.push({
+          x: (r.x + r.w - 1.5) * DUNGEON_TILE,
+          y: (northWallY + 0.8) * DUNGEON_TILE,
+        });
+      }
     }
   }
 

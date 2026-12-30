@@ -74,22 +74,25 @@ export class PixelCanvas {
   }
 
   /**
-   * Paints a soft, borderless, semi-transparent dark-slate angled drop shadow
-   * BEHIND an already-outlined sprite so the shadow NEVER gets a dark stroke/outline!
+   * Paints a true smooth elliptical, borderless, semi-transparent dark-slate drop shadow
+   * BEHIND an already-outlined sprite (scaled unit-circle gradient fades cleanly to 0 on ALL edges!).
    */
-  softGroundShadow(cx: number, cy: number, rx: number, ry: number, alpha = 0.35): void {
+  softGroundShadow(cx: number, cy: number, rx: number, ry: number, alpha = 0.42): void {
+    const safeRy = Math.max(1.5, Math.min(ry, this.h - cy - 0.5, cy - 0.5));
+    const safeRx = Math.max(2, Math.min(rx, cx - 1, this.w - cx - 1));
     this.ctx.save();
     this.ctx.globalCompositeOperation = 'destination-over';
     this.ctx.translate(cx, cy);
-    // Subtle diagonal stretch toward bottom-left (sun is upper-right!)
-    this.ctx.transform(1, 0, -0.32, 1, 0, 0);
-    const grad = this.ctx.createRadialGradient(0, 0, Math.min(rx, ry) * 0.15, 0, 0, Math.max(rx, ry));
+    // Subtle diagonal skew toward bottom-left (sun is upper-right)
+    this.ctx.transform(1, 0, -0.28, 1, 0, 0);
+    this.ctx.scale(safeRx, safeRy);
+    const grad = this.ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
     grad.addColorStop(0, `rgba(15, 22, 38, ${alpha})`);
-    grad.addColorStop(0.65, `rgba(15, 22, 38, ${(alpha * 0.72).toFixed(3)})`);
+    grad.addColorStop(0.55, `rgba(15, 22, 38, ${(alpha * 0.55).toFixed(3)})`);
     grad.addColorStop(1, 'rgba(15, 22, 38, 0)');
     this.ctx.fillStyle = grad;
     this.ctx.beginPath();
-    this.ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    this.ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
     this.ctx.fill();
     this.ctx.restore();
   }
@@ -589,19 +592,20 @@ export function buildEnvironmentTextures(scene: Phaser.Scene): void {
     registerCanvasTexture(scene, 'glow_radial', p.canvas);
   }
 
-  // Soft borderless angled dark-slate drop shadow for characters, NPCs, pets & props (NO dark outline!)
+  // Soft borderless angled dark-slate drop shadow rgba(15, 22, 38, 0.45) skewed slightly down-left (ZERO clipped edges!)
   {
     const p = new PixelCanvas(64, 32);
     p.ctx.save();
     p.ctx.translate(32, 16);
-    p.ctx.transform(1, 0, -0.35, 1, 0, 0);
-    const grad = p.ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
-    grad.addColorStop(0, 'rgba(15, 22, 38, 0.40)');
-    grad.addColorStop(0.6, 'rgba(15, 22, 38, 0.28)');
+    p.ctx.transform(1, 0, -0.32, 1, 0, 0);
+    p.ctx.scale(22, 10);
+    const grad = p.ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
+    grad.addColorStop(0, 'rgba(15, 22, 38, 0.45)');
+    grad.addColorStop(0.55, 'rgba(15, 22, 38, 0.24)');
     grad.addColorStop(1, 'rgba(15, 22, 38, 0)');
     p.ctx.fillStyle = grad;
     p.ctx.beginPath();
-    p.ctx.ellipse(0, 0, 24, 10, 0, 0, Math.PI * 2);
+    p.ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
     p.ctx.fill();
     p.ctx.restore();
     registerCanvasTexture(scene, 'shadow_angled_soft', p.canvas);

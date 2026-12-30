@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCcw, Save, Volume2, X } from 'lucide-react';
+import { RotateCcw, Save, Swords, Volume2, X } from 'lucide-react';
 import { gameStore } from '../state/GameStore';
 
 export const SettingsModal: React.FC = () => {
@@ -62,6 +62,28 @@ export const SettingsModal: React.FC = () => {
                 }`}
               >
                 {settings.musicEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <div className="border-t border-[#c99d56]/25 pt-3 flex items-center justify-between gap-2">
+              <div>
+                <span className="font-ui text-xs font-bold flex items-center gap-1.5">
+                  <Swords className="w-3.5 h-3.5 text-sun-300" />
+                  Auto-Attack
+                </span>
+                <p className="font-ui text-[10px] text-parchment-300/75">
+                  Automatically swing sword when near enemies
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  gameStore.updateSettings({ autoAttack: !settings.autoAttack })
+                }
+                className={`rpg-btn px-3 py-1 rounded font-pixel text-[10px] shrink-0 ${
+                  settings.autoAttack ? 'rpg-btn-emerald text-white' : 'text-parchment-300'
+                }`}
+              >
+                {settings.autoAttack ? 'ON' : 'OFF'}
               </button>
             </div>
           </div>

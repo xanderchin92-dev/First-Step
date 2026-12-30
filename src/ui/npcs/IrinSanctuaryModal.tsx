@@ -42,20 +42,28 @@ export const IrinSanctuaryModal: React.FC = () => {
                   active ? 'border-emerald-400/80 bg-emerald-950/25' : ''
                 }`}
               >
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-3 h-3 rounded-full border border-white/50"
-                        style={{ backgroundColor: pet.accentHex }}
-                      />
-                      <span className="font-ui text-sm font-extrabold text-parchment-100">
-                        {pet.name}
-                      </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className="w-11 h-11 rounded-lg bg-[#14100d]/90 border border-[#c99d56]/45 flex items-center justify-center shrink-0 overflow-hidden"
+                        style={{ boxShadow: `inset 0 0 10px ${pet.accentHex}28` }}
+                      >
+                        <img
+                          src={`/assets/sprites/pets/icon_${pet.id}.png`}
+                          alt={pet.name}
+                          className="w-10 h-10 object-contain pixelated"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-ui text-sm font-extrabold text-parchment-100 truncate">
+                          {pet.name}
+                        </div>
+                        <span className="inline-block font-pixel text-[8px] uppercase px-1.5 py-0.5 rounded bg-black/50 text-sky-300">
+                          {pet.attackType}
+                        </span>
+                      </div>
                     </div>
-                    <span className="font-pixel text-[9px] uppercase px-1.5 py-0.5 rounded bg-black/50 text-sky-300">
-                      {pet.attackType}
-                    </span>
                   </div>
 
                   <p className="font-ui text-xs text-parchment-200/85 leading-snug">

@@ -202,51 +202,52 @@ export const VILLAGE_GATHER_NODES: VillageNodePlacement[] = [
 ];
 
 export const VILLAGE_PROPS: VillagePropPlacement[] = [
-  // Scaled handcrafted Market Stalls framing Mirella's Potion Shop & Irin's Sanctuary
-  { texture: 'prop_stall_potion', x: 590, y: 734, collider: { w: 62, h: 20, offsetY: -8 } },
-  { texture: 'prop_stall_potion', x: 904, y: 746, collider: { w: 62, h: 20, offsetY: -8 } },
-  { texture: 'prop_stall_sanctuary', x: 478, y: 696, collider: { w: 62, h: 20, offsetY: -8 } },
+  // Market Stalls tucked cleanly onto grassy lawns beside Mirella's & Irin's (leaving all roads & doorways wide open!)
+  { texture: 'prop_stall_potion', x: 598, y: 836, collider: { w: 56, h: 18, offsetY: -6 } },
+  { texture: 'prop_stall_potion', x: 924, y: 786, collider: { w: 56, h: 18, offsetY: -6 } },
+  { texture: 'prop_stall_sanctuary', x: 204, y: 734, collider: { w: 56, h: 18, offsetY: -6 } },
 
-  // Weathered barrels, stacked crates, terracotta clay pots & directional signposts
-  { texture: 'prop_barrels', x: 1094, y: 312, collider: { w: 26, h: 12, offsetY: -4 } },
-  { texture: 'prop_crates', x: 912, y: 306, collider: { w: 28, h: 12, offsetY: -4 } },
-  { texture: 'prop_barrels', x: 846, y: 766, collider: { w: 26, h: 12, offsetY: -4 } },
-  { texture: 'prop_crates', x: 528, y: 748, collider: { w: 28, h: 12, offsetY: -4 } },
-  { texture: 'prop_crates', x: 642, y: 286, collider: { w: 28, h: 12, offsetY: -4 } },
-  { texture: 'prop_barrels', x: 222, y: 694, collider: { w: 26, h: 12, offsetY: -4 } },
-  { texture: 'prop_clay_pots', x: 834, y: 294, collider: { w: 22, h: 10, offsetY: -3 } },
-  { texture: 'prop_clay_pots', x: 676, y: 774, collider: { w: 22, h: 10, offsetY: -3 } },
-  { texture: 'prop_clay_pots', x: 416, y: 702, collider: { w: 22, h: 10, offsetY: -3 } },
-  { texture: 'prop_clay_pots', x: 208, y: 314, collider: { w: 22, h: 10, offsetY: -3 } },
-  { texture: 'prop_signpost', x: 626, y: 312, collider: { w: 12, h: 8, offsetY: -2 } },
-  { texture: 'prop_signpost', x: 758, y: 428, collider: { w: 12, h: 8, offsetY: -2 } },
-  { texture: 'prop_signpost', x: 560, y: 524, collider: { w: 12, h: 8, offsetY: -2 } },
+  // Weathered barrels, stacked crates, terracotta clay pots & signposts tucked neatly against building corners (off roads!)
+  { texture: 'prop_barrels', x: 1094, y: 274, collider: { w: 22, h: 10, offsetY: -4 } },
+  { texture: 'prop_crates', x: 912, y: 266, collider: { w: 24, h: 10, offsetY: -4 } },
+  { texture: 'prop_barrels', x: 848, y: 734, collider: { w: 22, h: 10, offsetY: -4 } },
+  { texture: 'prop_crates', x: 658, y: 734, collider: { w: 24, h: 10, offsetY: -4 } },
+  { texture: 'prop_crates', x: 636, y: 244, collider: { w: 24, h: 10, offsetY: -4 } },
+  { texture: 'prop_barrels', x: 228, y: 668, collider: { w: 22, h: 10, offsetY: -4 } },
+  { texture: 'prop_clay_pots', x: 844, y: 256 },
+  { texture: 'prop_clay_pots', x: 836, y: 762 },
+  { texture: 'prop_clay_pots', x: 432, y: 664 },
+  { texture: 'prop_clay_pots', x: 194, y: 288 },
+  { texture: 'prop_signpost', x: 626, y: 416 },
+  { texture: 'prop_signpost', x: 774, y: 418 },
+  { texture: 'prop_signpost', x: 546, y: 564 },
 
-  // Fluttering village clotheslines
-  { texture: 'prop_clothesline_0', x: 248, y: 458, animatedClothesline: true, collider: { w: 54, h: 10, offsetY: -4 } },
-  { texture: 'prop_clothesline_0', x: 560, y: 616, animatedClothesline: true, collider: { w: 54, h: 10, offsetY: -4 } },
-  { texture: 'prop_clothesline_0', x: 960, y: 646, animatedClothesline: true, collider: { w: 54, h: 10, offsetY: -4 } },
+  // Fluttering village clotheslines placed in grassy side yards (never blocking walking lanes!)
+  { texture: 'prop_clothesline_0', x: 214, y: 458, animatedClothesline: true, collider: { w: 48, h: 8, offsetY: -4 } },
+  { texture: 'prop_clothesline_0', x: 534, y: 644, animatedClothesline: true, collider: { w: 48, h: 8, offsetY: -4 } },
+  { texture: 'prop_clothesline_0', x: 938, y: 664, animatedClothesline: true, collider: { w: 48, h: 8, offsetY: -4 } },
 
-  // Low mossy stone walls & woodland fences
-  { texture: 'prop_stone_wall_h', x: 585, y: 360, collider: { w: 48, h: 10, offsetY: -4 } },
-  { texture: 'prop_stone_wall_h', x: 814, y: 360, collider: { w: 48, h: 10, offsetY: -4 } },
-  { texture: 'prop_stone_wall_h', x: 212, y: 360, collider: { w: 48, h: 10, offsetY: -4 } },
-  { texture: 'prop_wood_fence_h', x: 234, y: 742, collider: { w: 44, h: 10, offsetY: -4 } },
-  { texture: 'prop_wood_fence_h', x: 428, y: 748, collider: { w: 44, h: 10, offsetY: -4 } },
-  { texture: 'prop_wood_fence_h', x: 552, y: 774, collider: { w: 44, h: 10, offsetY: -4 } },
-  { texture: 'prop_wood_fence_h', x: 954, y: 774, collider: { w: 44, h: 10, offsetY: -4 } },
+  // Low mossy stone walls tucked strictly along the terrace cliff edge (away from all 3 stairways!)
+  { texture: 'prop_stone_wall_h', x: 585, y: 360, collider: { w: 44, h: 8, offsetY: -4 } },
+  { texture: 'prop_stone_wall_h', x: 814, y: 360, collider: { w: 44, h: 8, offsetY: -4 } },
+  { texture: 'prop_stone_wall_h', x: 212, y: 360, collider: { w: 44, h: 8, offsetY: -4 } },
 
-  // Wrought-iron warm amber lampposts (zero neon green — warm sunlit golden-amber pools!)
-  { texture: 'prop_hd_lamppost', x: 604, y: 454, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.95, alpha: 0.44 } },
-  { texture: 'prop_hd_lamppost', x: 786, y: 454, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.95, alpha: 0.44 } },
-  { texture: 'prop_hd_lamppost', x: 598, y: 586, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.92, alpha: 0.42 } },
-  { texture: 'prop_hd_lamppost', x: 794, y: 588, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.92, alpha: 0.42 } },
-  { texture: 'prop_hd_lamppost', x: 382, y: 402, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.40 } },
-  { texture: 'prop_hd_lamppost', x: 478, y: 292, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.42 } },
-  { texture: 'prop_hd_lamppost', x: 942, y: 402, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.40 } },
-  { texture: 'prop_hd_lamppost', x: 1064, y: 482, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.9, alpha: 0.42 } },
-  { texture: 'prop_hd_lamppost', x: 422, y: 616, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.38 } },
-  { texture: 'prop_hd_lamppost', x: 866, y: 676, collider: { w: 10, h: 8, offsetY: -2 }, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.38 } },
+  // Woodland fences framing the southern meadow edge cleanly (never crossing the Market Loop!)
+  { texture: 'prop_wood_fence_h', x: 266, y: 812, collider: { w: 40, h: 8, offsetY: -4 } },
+  { texture: 'prop_wood_fence_h', x: 432, y: 818, collider: { w: 40, h: 8, offsetY: -4 } },
+  { texture: 'prop_wood_fence_h', x: 964, y: 834, collider: { w: 40, h: 8, offsetY: -4 } },
+
+  // Warm wooden street lanterns set neatly along grassy road shoulders (never in road centers, zero collision snag!)
+  { texture: 'prop_hd_lamppost', x: 598, y: 444, pointLight: { dx: -2, dy: -34, scale: 0.95, alpha: 0.44 } },
+  { texture: 'prop_hd_lamppost', x: 794, y: 444, pointLight: { dx: -2, dy: -34, scale: 0.95, alpha: 0.44 } },
+  { texture: 'prop_hd_lamppost', x: 594, y: 598, pointLight: { dx: -2, dy: -34, scale: 0.92, alpha: 0.42 } },
+  { texture: 'prop_hd_lamppost', x: 804, y: 598, pointLight: { dx: -2, dy: -34, scale: 0.92, alpha: 0.42 } },
+  { texture: 'prop_hd_lamppost', x: 392, y: 424, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.40 } },
+  { texture: 'prop_hd_lamppost', x: 468, y: 262, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.42 } },
+  { texture: 'prop_hd_lamppost', x: 926, y: 426, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.40 } },
+  { texture: 'prop_hd_lamppost', x: 1054, y: 454, pointLight: { dx: -2, dy: -34, scale: 0.9, alpha: 0.42 } },
+  { texture: 'prop_hd_lamppost', x: 452, y: 598, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.38 } },
+  { texture: 'prop_hd_lamppost', x: 866, y: 694, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.38 } },
 
   // Shoreline reeds & cattails lining the Eastern Woodland Brook & Fishing Pond!
   { texture: 'prop_reeds', x: 1106, y: 468 },
@@ -258,17 +259,17 @@ export const VILLAGE_PROPS: VillagePropPlacement[] = [
   { texture: 'prop_reeds', x: 1304, y: 786 },
   { texture: 'prop_reeds', x: 1218, y: 834 },
 
-  // Clustered leafy flowering bushes
-  { texture: 'prop_bush_0', x: 454, y: 246 },
-  { texture: 'prop_bush_1', x: 856, y: 274 },
-  { texture: 'prop_bush_0', x: 194, y: 312 },
-  { texture: 'prop_bush_1', x: 454, y: 456 },
-  { texture: 'prop_bush_0', x: 526, y: 486 },
-  { texture: 'prop_bush_1', x: 856, y: 472 },
-  { texture: 'prop_bush_0', x: 988, y: 562 },
-  { texture: 'prop_bush_1', x: 492, y: 786 },
-  { texture: 'prop_bush_0', x: 642, y: 824 },
-  { texture: 'prop_bush_1', x: 882, y: 826 },
-  { texture: 'prop_bush_0', x: 1064, y: 662 },
-  { texture: 'prop_bush_1', x: 1096, y: 832 },
+  // Clustered leafy flowering bushes tucked on open grassy borders
+  { texture: 'prop_bush_0', x: 454, y: 218 },
+  { texture: 'prop_bush_1', x: 866, y: 238 },
+  { texture: 'prop_bush_0', x: 184, y: 318 },
+  { texture: 'prop_bush_1', x: 454, y: 452 },
+  { texture: 'prop_bush_0', x: 526, y: 464 },
+  { texture: 'prop_bush_1', x: 856, y: 458 },
+  { texture: 'prop_bush_0', x: 978, y: 566 },
+  { texture: 'prop_bush_1', x: 492, y: 806 },
+  { texture: 'prop_bush_0', x: 642, y: 848 },
+  { texture: 'prop_bush_1', x: 882, y: 836 },
+  { texture: 'prop_bush_0', x: 1052, y: 668 },
+  { texture: 'prop_bush_1', x: 1096, y: 836 },
 ];

@@ -247,6 +247,7 @@ export interface SaveState {
     masterVolume: number;
     sfxEnabled: boolean;
     musicEnabled: boolean;
+    autoAttack: boolean;
   };
 }
 

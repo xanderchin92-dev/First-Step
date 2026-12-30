@@ -175,9 +175,8 @@ export class DodgeSystem {
           frame !== undefined
             ? scene.add.image(playerX, playerY, textureKey, frame)
             : scene.add.image(playerX, playerY, textureKey);
-        ghost.setOrigin(0.5, 0.96);
-        ghost.setFlipX(flipX);
-        ghost.setScale(scale);
+        ghost.setOrigin(0.5, 0.945);
+        ghost.setScale(flipX ? -scale : scale, scale);
         ghost.setTint(t < 0.5 ? 0x7effdf : 0xb8f7ff);
         ghost.setAlpha(0.52 * (1 - t * 0.45));
         ghost.setDepth(playerY - 2);
@@ -185,7 +184,7 @@ export class DodgeSystem {
         scene.tweens.add({
           targets: ghost,
           alpha: 0,
-          scaleX: scale * 0.93,
+          scaleX: (flipX ? -scale : scale) * 0.93,
           scaleY: scale * 0.96,
           duration: 200,
           ease: 'Quad.easeOut',

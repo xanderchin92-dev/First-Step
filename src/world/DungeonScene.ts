@@ -15,7 +15,7 @@ import { audioEngine } from '../engine/AudioEngine';
 import { VfxManager } from '../combat/VfxManager';
 import { TelegraphRenderer } from '../combat/TelegraphRenderer';
 import { DodgeSystem } from '../combat/DodgeSystem';
-import { CombatSystem } from '../combat/CombatSystem';
+import { CombatSystem, CombatTarget } from '../combat/CombatSystem';
 import { SkillExecutor } from '../combat/SkillExecutor';
 import { LootSystem } from '../combat/LootSystem';
 import { Player } from '../entities/Player';
@@ -32,6 +32,7 @@ interface RuntimeBarrier {
   zoneIndex: number;
   solid: SolidRect;
   gfx: Phaser.GameObjects.Graphics;
+  pylons: Phaser.GameObjects.Image[];
   glow: Phaser.GameObjects.Image;
   broken: boolean;
 }
@@ -45,6 +46,12 @@ interface RuntimeChest {
   itemCount: number;
   opened: boolean;
   sprite: Phaser.GameObjects.Image;
+}
+
+interface RuntimeBreakable extends CombatTarget {
+  kind: 'barrel' | 'urn';
+  sprite: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Image;
 }
 
 export class DungeonScene extends Phaser.Scene {
@@ -69,6 +76,7 @@ export class DungeonScene extends Phaser.Scene {
   private pendingPetRebuild = false;
   private monsters: MonsterEntity[] = [];
   private bosses: BossEntity[] = [];
+  private breakables: RuntimeBreakable[] = [];
   private barriers: RuntimeBarrier[] = [];
   private chests: RuntimeChest[] = [];
   private exitPortalSprite: Phaser.GameObjects.Image | null = null;
@@ -109,7 +117,7 @@ export class DungeonScene extends Phaser.Scene {
     this.dodge = new DodgeSystem();
     this.combat = new CombatSystem(this, this.vfx, this.cameraCtrl);
     this.skills = new SkillExecutor();
-    this.loot = new LootSystem(this, this.vfx);
+    this.loot = new LootSystem(this, this.vfx, this.collision);
     this.interactables = new InteractableManager(this);
     this.gathering = new GatheringSystem(this, this.vfx, this.interactables);
 
@@ -145,6 +153,7 @@ export class DungeonScene extends Phaser.Scene {
 
   private populateDungeonProps(anchors: DungeonDecorAnchors): void {
     const isDeepwood = this.dungeonId === 'misty_deepwood';
+    this.breakables = [];
 
     // Ground decals (below entities): reflective puddles, carved glowing runes, bioluminescent moss, bridges & stairs
     for (const p of anchors.puddles) {
@@ -166,14 +175,30 @@ export class DungeonScene extends Phaser.Scene {
         0.004
       );
     }
+    const hasRopeBridge = this.textures.exists('world_rope_bridge');
     for (const br of anchors.bridges) {
-      this.add.image(br.x, br.y, 'dprop_rope_bridge_v').setDepth(-38);
+      const bImg = this.add.image(br.x, br.y, hasRopeBridge ? 'world_rope_bridge' : 'dprop_rope_bridge_v');
+      if (hasRopeBridge) bImg.setScale(0.68);
+      bImg.setDepth(-38);
     }
+    const hasStairs = this.textures.exists('world_dungeon_stairs');
     for (const st of anchors.stairs) {
-      this.add.image(st.x, st.y, 'dprop_stone_stairs_h').setDepth(-38);
+      const stImg = this.add.image(st.x, st.y, hasStairs ? 'world_dungeon_stairs' : 'dprop_stone_stairs_h');
+      if (hasStairs) stImg.setScale(0.68);
+      stImg.setDepth(-38);
     }
 
-    // Wall torches with flickering flame sprites + warm amber light pools
+    // 3D grassy/mossy elevation cliff outcrops framing abyssal cavern rims
+    if (this.textures.exists('world_dungeon_cliff_block')) {
+      for (const cb of anchors.cliffBlocks) {
+        const img = this.add.image(cb.x, cb.y, 'world_dungeon_cliff_block');
+        img.setOrigin(0.5, 0.78);
+        img.setScale(0.65);
+        img.setDepth(cb.y - 8);
+      }
+    }
+
+    // Wall torches with flickering flame sprites + warm amber radial torchlight pools
     for (const t of anchors.torches) {
       this.lighting.addWallTorch(t.x, t.y);
     }
@@ -189,16 +214,26 @@ export class DungeonScene extends Phaser.Scene {
       vine.setDepth(v.y - 6);
     }
 
-    // Strictly Y-sorted standing dungeon props:
-    // Broken stone pillars (Raseo & monsters pass smoothly behind tall pillar shafts & in front of plinths!)
+    // Strictly Y-sorted crumbling carved mossy stone pillars (with soft borderless drop shadows!)
+    const hasPillar = this.textures.exists('world_dungeon_pillar');
     for (const pil of anchors.pillars) {
-      const img = this.add.image(
-        pil.x,
-        pil.y,
-        pil.tall ? 'dprop_pillar_tall' : 'dprop_pillar_short'
-      );
-      img.setOrigin(0.5, 0.9);
-      img.setDepth(pil.y);
+      if (hasPillar) {
+        const sh = this.add.image(pil.x - 5, pil.y + 2, 'shadow_angled_soft');
+        sh.setScale(0.88, 0.56);
+        sh.setDepth(pil.y - 12);
+        const img = this.add.image(pil.x, pil.y, 'world_dungeon_pillar');
+        img.setOrigin(0.5, 0.92);
+        img.setScale(pil.tall ? 0.88 : 0.68);
+        img.setDepth(pil.y);
+      } else {
+        const img = this.add.image(
+          pil.x,
+          pil.y,
+          pil.tall ? 'dprop_pillar_tall' : 'dprop_pillar_short'
+        );
+        img.setOrigin(0.5, 0.9);
+        img.setDepth(pil.y);
+      }
     }
 
     // Ancient stone / gnarled root archways framing barrier passages
@@ -212,16 +247,96 @@ export class DungeonScene extends Phaser.Scene {
       img.setDepth(arch.y + 42); // Overhead lintel spans cleanly over entities walking through the arch!
     }
 
-    // Rubble piles & cracked ancient urns
+    // Rubble piles
     for (const rb of anchors.rubble) {
       const img = this.add.image(rb.x, rb.y, 'dprop_rubble');
       img.setOrigin(0.5, 0.85);
       img.setDepth(rb.y);
     }
-    for (const u of anchors.urns) {
-      const img = this.add.image(u.x, u.y, 'dprop_urn');
-      img.setOrigin(0.5, 0.86);
-      img.setDepth(u.y);
+
+    // Breakable weathered wooden barrels & mossy clay urns (slash/skill to smash for coins or mana orbs!)
+    const spawnBreakable = (kind: 'barrel' | 'urn', x: number, y: number, idx: number) => {
+      const texKey =
+        kind === 'barrel'
+          ? this.textures.exists('world_obj_barrel')
+            ? 'world_obj_barrel'
+            : 'dprop_urn'
+          : this.textures.exists('world_obj_urn')
+            ? 'world_obj_urn'
+            : 'dprop_urn';
+
+      const shadow = this.add.image(x - 3, y + 2, 'shadow_angled_soft');
+      shadow.setScale(0.46, 0.32);
+      shadow.setDepth(y - 10);
+
+      const sprite = this.add.image(x, y, texKey);
+      sprite.setOrigin(0.5, 0.9);
+      sprite.setScale(kind === 'barrel' ? 0.84 : 0.82);
+      sprite.setDepth(y);
+
+      const br: RuntimeBreakable = {
+        id: `brk_${kind}_${idx}`,
+        kind,
+        x,
+        y,
+        radius: 13,
+        hp: 1,
+        maxHp: 1,
+        alive: true,
+        isDummy: true, // excluded from monster target-lock reticle while still smashable!
+        sprite,
+        shadow,
+        takeDamage: () => {
+          if (!br.alive) return;
+          br.alive = false;
+          this.vfx.spawnHitSparks(br.x, br.y - 10, kind === 'barrel' ? 0xd9a05b : 0x8ef5c8, 7);
+          // Wood/clay shatter pieces
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.5;
+            const chip = this.add.rectangle(
+              br.x,
+              br.y - 8,
+              4,
+              3,
+              kind === 'barrel' ? 0x8c5933 : 0xb57c58
+            );
+            chip.setDepth(br.y + 40);
+            this.tweens.add({
+              targets: chip,
+              x: br.x + Math.cos(ang) * (14 + Math.random() * 14),
+              y: br.y + Math.sin(ang) * (10 + Math.random() * 10),
+              angle: (Math.random() - 0.5) * 180,
+              alpha: 0,
+              duration: 280,
+              ease: 'Quad.easeOut',
+              onComplete: () => chip.destroy(),
+            });
+          }
+          eventBus.emit('audio:play', 'hit');
+          // Drop coin pile or glowing blue mana orb!
+          const roll = Math.random();
+          if (roll < 0.45) {
+            this.loot.spawnGold(br.x, br.y, 4 + Math.floor(Math.random() * 6));
+          } else if (roll < 0.78) {
+            this.loot.spawnManaOrb(br.x, br.y, 4);
+          }
+          br.sprite.destroy();
+          br.shadow.destroy();
+        },
+      };
+      this.breakables.push(br);
+    };
+
+    anchors.barrels.forEach((b, i) => spawnBreakable('barrel', b.x, b.y, i));
+    anchors.urns.forEach((u, i) => spawnBreakable('urn', u.x, u.y, i));
+
+    // Glowing blue mana orbs & golden coin piles scattered across corners!
+    for (const mo of anchors.manaOrbs) {
+      this.loot.spawnManaOrb(mo.x, mo.y, 5, true);
+      this.lighting.addPointLight(mo.x, mo.y - 4, 'cyan', 0.48, 0.3, 0.08, 0.006);
+    }
+    for (const cp of anchors.coinPiles) {
+      this.loot.spawnGold(cp.x, cp.y, 8 + Math.floor(Math.random() * 8), true);
     }
 
     // Glowing blue/emerald mushroom clusters with localized glow pools
@@ -243,31 +358,59 @@ export class DungeonScene extends Phaser.Scene {
 
   private buildBarriers(): void {
     this.barriers = [];
+    const hasPillar = this.textures.exists('world_dungeon_pillar');
     for (const b of this.layout.barriers) {
       const bx = b.tileX * DUNGEON_TILE;
       const by = b.yStart * DUNGEON_TILE;
       const bh = (b.yEnd - b.yStart + 1) * DUNGEON_TILE;
+      const cx = bx + DUNGEON_TILE * 0.5;
 
       const solid = this.collision.addSolid(bx, by, DUNGEON_TILE, bh);
+
+      // Complete wall-to-wall glowing arcane force-field anchored cleanly between carved north & south stone pylons!
+      const pylons: Phaser.GameObjects.Image[] = [];
+      if (hasPillar) {
+        const topPylon = this.add.image(cx, by + 6, 'world_dungeon_pillar');
+        topPylon.setOrigin(0.5, 0.9);
+        topPylon.setScale(0.62);
+        topPylon.setDepth(by + 8);
+        const botPylon = this.add.image(cx, by + bh + 6, 'world_dungeon_pillar');
+        botPylon.setOrigin(0.5, 0.9);
+        botPylon.setScale(0.62);
+        botPylon.setDepth(by + bh + 12);
+        pylons.push(topPylon, botPylon);
+      }
+
       const gfx = this.add.graphics();
-      gfx.setDepth(by + bh);
+      gfx.setDepth(by + bh + 4);
       gfx.setBlendMode(Phaser.BlendModes.ADD);
-      gfx.fillStyle(0x42e8f5, 0.28);
-      gfx.fillRect(bx + 4, by, DUNGEON_TILE - 8, bh);
-      gfx.lineStyle(3, 0x99fbff, 0.9);
-      gfx.strokeRect(bx + 6, by + 2, DUNGEON_TILE - 12, bh - 4);
+      // Outer soft cyan veil spanning 100% of corridor height
+      gfx.fillStyle(0x28d7f5, 0.22);
+      gfx.fillRect(bx + 2, by - 4, DUNGEON_TILE - 4, bh + 8);
+      // Inner radiant core pillar
+      gfx.fillStyle(0x6bf4ff, 0.34);
+      gfx.fillRect(bx + 9, by - 2, DUNGEON_TILE - 18, bh + 4);
+      // Crisp glowing vertical edge beams & arcane rune chevrons
+      gfx.lineStyle(2.5, 0xb8ffff, 0.92);
+      gfx.strokeRect(bx + 7, by - 2, DUNGEON_TILE - 14, bh + 4);
+      gfx.lineStyle(1.5, 0xffffff, 0.85);
+      gfx.lineBetween(cx, by, cx, by + bh);
+      for (let ry = by + 14; ry < by + bh - 8; ry += 20) {
+        gfx.lineStyle(1.8, 0xc7ffff, 0.82);
+        gfx.lineBetween(bx + 8, ry, bx + DUNGEON_TILE - 8, ry);
+      }
 
       const glow = this.lighting.addPointLight(
-        bx + DUNGEON_TILE * 0.5,
+        cx,
         by + bh * 0.5,
         'cyan',
-        1.55,
-        0.48,
+        1.65,
+        0.52,
         0.1,
         0.006
       );
 
-      this.barriers.push({ zoneIndex: b.zoneIndex, solid, gfx, glow, broken: false });
+      this.barriers.push({ zoneIndex: b.zoneIndex, solid, gfx, pylons, glow, broken: false });
     }
   }
 
@@ -282,9 +425,10 @@ export class DungeonScene extends Phaser.Scene {
       const cy = barrier.solid.y + barrier.solid.h / 2;
       this.vfx.spawnAdditiveRing(cx, cy, 86, 0x5df2ff, 0xffffff, 500);
       barrier.gfx.destroy();
+      for (const p of barrier.pylons) p.destroy();
       this.lighting.removePointLight(barrier.glow);
       eventBus.emit('audio:play', 'barrier');
-      this.cameraCtrl.shake(180, 0.008);
+      this.cameraCtrl.shake(130, 0.0036);
 
       const nextPhase = def.phases[zoneIndex + 1];
       if (nextPhase) {
@@ -305,11 +449,17 @@ export class DungeonScene extends Phaser.Scene {
 
   private buildChestsAndNodes(): void {
     this.chests = [];
+    const hasClosedChest = this.textures.exists('world_obj_chest_closed');
     for (const c of this.layout.chests) {
-      const sprite = this.add.image(c.x, c.y, 'prop_chest_closed');
-      sprite.setOrigin(0.5, 0.85);
+      const sh = this.add.image(c.x - 3, c.y + 2, 'shadow_angled_soft');
+      sh.setScale(0.68, 0.44);
+      sh.setDepth(c.y - 10);
+
+      const sprite = this.add.image(c.x, c.y, hasClosedChest ? 'world_obj_chest_closed' : 'prop_chest_closed');
+      sprite.setOrigin(0.5, 0.88);
+      sprite.setScale(hasClosedChest ? 0.92 : 1);
       sprite.setDepth(c.y);
-      this.lighting.addPointLight(c.x, c.y - 4, 'torch', 0.55, 0.25, 0.07, 0.005);
+      this.lighting.addPointLight(c.x, c.y - 4, 'torch', 0.58, 0.28, 0.07, 0.005);
 
       const rc: RuntimeChest = {
         id: c.id,
@@ -346,7 +496,10 @@ export class DungeonScene extends Phaser.Scene {
   private openChest(c: RuntimeChest): boolean {
     if (c.opened) return false;
     c.opened = true;
-    c.sprite.setTexture('prop_chest_open');
+    c.sprite.setTexture(
+      this.textures.exists('world_obj_chest_open') ? 'world_obj_chest_open' : 'prop_chest_open'
+    );
+    this.lighting.addPointLight(c.x, c.y - 8, 'torch', 0.85, 0.42, 0.1, 0.007);
     gameStore.recordRunChest();
     this.vfx.spawnAdditiveRing(c.x, c.y, 40, 0xffd75e, 0xffffff, 300);
     this.loot.spawnGold(c.x, c.y + 8, c.gold);
@@ -360,11 +513,16 @@ export class DungeonScene extends Phaser.Scene {
   private buildReturnEntrancePortal(): void {
     const px = this.layout.spawnX - 36;
     const py = this.layout.spawnY;
-    // Place reflective puddle right beside the cyan portal so its aqua glow shimmers across the stone!
+    // Place reflective puddle right beside the glowing cyan runic archway so its aqua light shimmers across the stone!
     this.add.image(px + 26, py + 18, 'dprop_puddle').setDepth(-45);
-    const portal = this.add.image(px, py, 'prop_portal');
+    const sh = this.add.image(px - 6, py + 3, 'shadow_angled_soft');
+    sh.setScale(1.45, 0.96);
+    sh.setDepth(py - 12);
+
+    const hasRunicPortal = this.textures.exists('world_dungeon_portal_arch');
+    const portal = this.add.image(px, py, hasRunicPortal ? 'world_dungeon_portal_arch' : 'prop_portal');
     portal.setOrigin(0.5, 0.88);
-    portal.setScale(0.84);
+    portal.setScale(hasRunicPortal ? 0.82 : 0.84);
     portal.setDepth(py);
     this.lighting.addPortalLightPool(px, py);
 
@@ -387,12 +545,17 @@ export class DungeonScene extends Phaser.Scene {
     if (this.exitUnlocked) return;
     this.exitUnlocked = true;
     const { x, y } = this.layout.exitPortal;
-    this.exitPortalSprite = this.add.image(x, y, 'prop_portal');
+    const sh = this.add.image(x - 6, y + 3, 'shadow_angled_soft');
+    sh.setScale(1.45, 0.96);
+    sh.setDepth(y - 12);
+
+    const hasRunicPortal = this.textures.exists('world_dungeon_portal_arch');
+    this.exitPortalSprite = this.add.image(x, y, hasRunicPortal ? 'world_dungeon_portal_arch' : 'prop_portal');
     this.exitPortalSprite.setOrigin(0.5, 0.88);
-    this.exitPortalSprite.setTint(0xffe680);
+    this.exitPortalSprite.setScale(hasRunicPortal ? 0.88 : 1);
     this.exitPortalSprite.setDepth(y);
     this.lighting.addPortalLightPool(x, y);
-    this.vfx.spawnAdditiveRing(x, y, 76, 0xffd75e, 0xffffff, 480);
+    this.vfx.spawnAdditiveRing(x, y, 76, 0x52f2ff, 0xffffff, 480);
 
     this.interactables.register({
       id: 'victory_portal',
@@ -463,6 +626,10 @@ export class DungeonScene extends Phaser.Scene {
     });
   }
 
+  private getAllCombatTargets(): CombatTarget[] {
+    return [...this.monsters, ...this.breakables];
+  }
+
   private wireEvents(): void {
     this.unsubs.push(
       eventBus.on('player:interact', () => {
@@ -475,17 +642,20 @@ export class DungeonScene extends Phaser.Scene {
       }),
       eventBus.on('player:attack', () => {
         if (!this.scene.isActive()) return;
+        this.player.markCombatAction();
         const res = this.combat.tryBasicAttack(
           this.player.x,
           this.player.y,
           this.player.facingAngle,
-          this.monsters,
-          true
+          this.getAllCombatTargets(),
+          true,
+          () => ({ x: this.player.x, y: this.player.y })
         );
         if (res.attacked) this.player.setFacingFromAngle(res.aimAngle);
       }),
       eventBus.on('player:skill', (slot) => {
         if (!this.scene.isActive()) return;
+        this.player.markCombatAction();
         this.skills.castSlot(slot, {
           scene: this,
           vfx: this.vfx,
@@ -495,8 +665,9 @@ export class DungeonScene extends Phaser.Scene {
           getPlayerPos: () => ({ x: this.player.x, y: this.player.y }),
           setPlayerPos: (x, y) => this.player.setPosition(x, y),
           getFacingAngle: () => this.player.facingAngle,
-          getTargets: () => this.monsters,
+          getTargets: () => this.getAllCombatTargets(),
           onWhirlwind: (dur) => this.player.triggerWhirlwind(dur),
+          onSkillAnim: (id, combo, ang, dur) => this.player.triggerSkillAnim(id, combo, ang, dur),
         });
       }),
       eventBus.on('player:usePotion', () => {
@@ -527,6 +698,7 @@ export class DungeonScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       for (const fn of this.unsubs) fn();
       this.unsubs = [];
+      this.combat.destroy();
       this.telegraphs.clearAll();
       this.loot.clearAll();
       this.lighting.destroy();
@@ -546,18 +718,23 @@ export class DungeonScene extends Phaser.Scene {
     this.skills.update(dtSec);
     this.telegraphs.update(dtSec, time);
     this.player.update(dtSec, time, this.collision, this.dodge, this.combat);
+    this.combat.updateTargetLock(dtSec, this.player.x, this.player.y, this.monsters);
     this.lighting.update(dtSec, time, this.player.x, this.player.y);
 
-    // Smooth auto-attack when closing in on an enemy
-    if (!this.dodge.isDodging) {
+    // Optional Auto-Attack (OFF by default; toggleable in Settings)
+    if (gameStore.save.settings.autoAttack && !this.dodge.isDodging) {
       const res = this.combat.tryBasicAttack(
         this.player.x,
         this.player.y,
         this.player.facingAngle,
         this.monsters,
-        false
+        false,
+        () => ({ x: this.player.x, y: this.player.y })
       );
-      if (res.attacked) this.player.setFacingFromAngle(res.aimAngle);
+      if (res.attacked) {
+        this.player.markCombatAction();
+        this.player.setFacingFromAngle(res.aimAngle);
+      }
     }
 
     // Update all monsters & corner elite bosses
@@ -567,6 +744,7 @@ export class DungeonScene extends Phaser.Scene {
         dtSec,
         playerX: this.player.x,
         playerY: this.player.y,
+        getPlayerPos: () => ({ x: this.player.x, y: this.player.y }),
         collision: this.collision,
         onHitPlayer: (dmg) =>
           this.combat.dealPlayerDamage(dmg, this.player.x, this.player.y, this.dodge.isInvulnerable),

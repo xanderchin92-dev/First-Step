@@ -43,6 +43,7 @@ export function createInitialSaveState(): SaveState {
       masterVolume: 0.7,
       sfxEnabled: true,
       musicEnabled: true,
+      autoAttack: false,
     },
   };
 }

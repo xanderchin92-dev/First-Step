@@ -212,18 +212,27 @@ export const SatchelModal: React.FC = () => {
                   return (
                     <div
                       key={pid}
-                      className="rpg-subpanel rounded-lg p-2.5 flex items-center justify-between gap-2"
+                      className="rpg-subpanel rounded-lg p-2.5 flex items-center justify-between gap-2.5"
                     >
-                      <div>
-                        <div className="font-ui text-xs sm:text-sm font-extrabold text-parchment-100">
-                          {pet.name}{' '}
-                          <span className="font-pixel text-[9px] uppercase text-sky-300">
-                            [{pet.attackType}]
-                          </span>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-10 h-10 rounded-lg bg-[#14100d]/90 border border-[#c99d56]/40 flex items-center justify-center shrink-0">
+                          <img
+                            src={`/assets/sprites/pets/icon_${pet.id}.png`}
+                            alt={pet.name}
+                            className="w-9 h-9 object-contain pixelated"
+                          />
                         </div>
-                        <div className="font-ui text-[11px] text-parchment-300/80">
-                          {pet.skillName ? `${pet.skillName}: ` : ''}
-                          {pet.skillDescription}
+                        <div className="min-w-0">
+                          <div className="font-ui text-xs sm:text-sm font-extrabold text-parchment-100">
+                            {pet.name}{' '}
+                            <span className="font-pixel text-[9px] uppercase text-sky-300">
+                              [{pet.attackType}]
+                            </span>
+                          </div>
+                          <div className="font-ui text-[11px] text-parchment-300/80">
+                            {pet.skillName ? `${pet.skillName}: ` : ''}
+                            {pet.skillDescription}
+                          </div>
                         </div>
                       </div>
                       <button

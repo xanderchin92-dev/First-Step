@@ -30,7 +30,7 @@ interface SunMote {
 export class VillageLighting {
   private scene: Phaser.Scene;
   private pointLights: DynamicPointLight[] = [];
-  private godRays: Array<{ gfx: Phaser.GameObjects.Graphics; baseAlpha: number; phase: number }> = [];
+  private godRays: Array<{ img: Phaser.GameObjects.Image; baseAlpha: number; phase: number }> = [];
   private motes: SunMote[] = [];
   private embers: Array<{
     rect: Phaser.GameObjects.Rectangle;
@@ -158,50 +158,53 @@ export class VillageLighting {
   }
 
   /**
-   * Soft diagonal golden sunlight god rays angled strictly from TOP-RIGHT -> BOTTOM-LEFT.
+   * Soft smoothly-feathered diagonal golden sunlight god rays (TOP-RIGHT -> BOTTOM-LEFT)
+   * fading smoothly to alpha 0 at all four edges (ZERO hard horizontal cutoff lines!).
    */
   private buildDiagonalGodRays(): void {
+    const texKey = 'village_soft_godray';
+    if (!this.scene.textures.exists(texKey)) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 256;
+      const ctx = c.getContext('2d')!;
+      // Horizontal soft Gaussian-like beam profile
+      const hGrad = ctx.createLinearGradient(0, 0, 128, 0);
+      hGrad.addColorStop(0, 'rgba(255, 232, 156, 0)');
+      hGrad.addColorStop(0.28, 'rgba(255, 232, 156, 0.35)');
+      hGrad.addColorStop(0.5, 'rgba(255, 246, 204, 0.72)');
+      hGrad.addColorStop(0.72, 'rgba(255, 232, 156, 0.35)');
+      hGrad.addColorStop(1, 'rgba(255, 232, 156, 0)');
+      ctx.fillStyle = hGrad;
+      ctx.fillRect(0, 0, 128, 256);
+
+      // Multiply by smooth vertical fade so top and bottom dissolve seamlessly into zero!
+      ctx.globalCompositeOperation = 'destination-in';
+      const vGrad = ctx.createLinearGradient(0, 0, 0, 256);
+      vGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      vGrad.addColorStop(0.18, 'rgba(255, 255, 255, 0.9)');
+      vGrad.addColorStop(0.6, 'rgba(255, 255, 255, 0.7)');
+      vGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = vGrad;
+      ctx.fillRect(0, 0, 128, 256);
+      this.scene.textures.addCanvas(texKey, c);
+    }
+
     const rayConfigs = [
-      { topX: 460, width: 110, len: 560, alpha: 0.055, phase: 0 },
-      { topX: 740, width: 150, len: 680, alpha: 0.065, phase: 1.4 },
-      { topX: 1020, width: 130, len: 640, alpha: 0.06, phase: 2.7 },
-      { topX: 1290, width: 160, len: 740, alpha: 0.07, phase: 4.1 },
-      { topX: 1460, width: 140, len: 760, alpha: 0.055, phase: 5.2 },
+      { x: 340, y: 260, w: 170, h: 660, alpha: 0.08, phase: 0 },
+      { x: 650, y: 340, w: 220, h: 780, alpha: 0.09, phase: 1.4 },
+      { x: 960, y: 320, w: 200, h: 740, alpha: 0.085, phase: 2.7 },
+      { x: 1240, y: 380, w: 230, h: 820, alpha: 0.09, phase: 4.1 },
     ];
 
     for (const cfg of rayConfigs) {
-      const gfx = this.scene.add.graphics();
-      gfx.setBlendMode(Phaser.BlendModes.ADD);
-      gfx.setDepth(6400);
-
-      // Diagonal vector from top-right to bottom-left (~-0.58x, +1.0y)
-      const dx = -cfg.len * 0.62;
-      const dy = cfg.len;
-
-      // Soft 2-layer feathered sunbeam shaft
-      gfx.fillStyle(0xffe596, 0.5);
-      gfx.fillPoints(
-        [
-          new Phaser.Geom.Point(cfg.topX - cfg.width * 0.5, -20),
-          new Phaser.Geom.Point(cfg.topX + cfg.width * 0.5, -20),
-          new Phaser.Geom.Point(cfg.topX + cfg.width * 0.72 + dx, dy),
-          new Phaser.Geom.Point(cfg.topX - cfg.width * 0.72 + dx, dy),
-        ],
-        true
-      );
-      gfx.fillStyle(0xfff5c9, 0.6);
-      gfx.fillPoints(
-        [
-          new Phaser.Geom.Point(cfg.topX - cfg.width * 0.22, -20),
-          new Phaser.Geom.Point(cfg.topX + cfg.width * 0.22, -20),
-          new Phaser.Geom.Point(cfg.topX + cfg.width * 0.34 + dx, dy),
-          new Phaser.Geom.Point(cfg.topX - cfg.width * 0.34 + dx, dy),
-        ],
-        true
-      );
-
-      gfx.setAlpha(cfg.alpha);
-      this.godRays.push({ gfx, baseAlpha: cfg.alpha, phase: cfg.phase });
+      const img = this.scene.add.image(cfg.x, cfg.y, texKey);
+      img.setDisplaySize(cfg.w, cfg.h);
+      img.setAngle(28); // Diagonal top-right -> bottom-left
+      img.setBlendMode(Phaser.BlendModes.ADD);
+      img.setAlpha(cfg.alpha);
+      img.setDepth(6400);
+      this.godRays.push({ img, baseAlpha: cfg.alpha, phase: cfg.phase });
     }
   }
 
@@ -262,7 +265,7 @@ export class VillageLighting {
     // Gently breathing diagonal god rays
     for (const ray of this.godRays) {
       const wave = 0.8 + 0.24 * Math.sin(timeMs * 0.0007 + ray.phase);
-      ray.gfx.setAlpha(ray.baseAlpha * wave);
+      ray.img.setAlpha(ray.baseAlpha * wave);
     }
 
     // Flickering warm amber point lights (lampposts & campfire)

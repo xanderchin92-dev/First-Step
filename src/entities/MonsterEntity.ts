@@ -12,6 +12,7 @@ export interface MonsterUpdateContext {
   dtSec: number;
   playerX: number;
   playerY: number;
+  getPlayerPos: () => { x: number; y: number };
   collision: CollisionSystem;
   onHitPlayer: (dmg: number) => void;
 }
@@ -40,6 +41,10 @@ export class MonsterEntity implements CombatTarget {
   protected loot: LootSystem;
 
   protected sprite: Phaser.GameObjects.Image;
+  protected shadow: Phaser.GameObjects.Image | null = null;
+  protected upgradedTextureKey: string | null = null;
+  protected baseScale = 1;
+  protected facingLeft = false;
   protected hpBarBg: Phaser.GameObjects.Rectangle;
   protected hpBarFill: Phaser.GameObjects.Rectangle;
 
@@ -77,13 +82,43 @@ export class MonsterEntity implements CombatTarget {
     this.radius = this.def.isElite ? 22 : 14;
     this.onDeathCallback = onDeath;
 
-    // Native 48x48 (regulars) & 64x64 (elites) detailed HD-2D sprites:
-    // keep crisp pixel scale (~0.98 normal, ~1.06 elite) with foot origin for strict Y-sorting!
-    const renderScale = this.def.isElite ? 1.06 : 0.96;
-    this.sprite = scene.add.image(x, y, `mob_${monsterId}_0`);
-    this.sprite.setOrigin(0.5, 0.88);
-    this.sprite.setScale(renderScale);
-    this.sprite.setDepth(y);
+    // Map monsters to the upgraded Sea of Stars extracted sprites when available:
+    // - moss_slime -> Horned Moss Slime (world_mob_horned_slime)
+    // - barkbound_sentinel / overgrown_warden -> Forest Brute (world_mob_forest_brute)
+    // - ruins_beetle / spore_wisp -> Darkbound Spore / Ruin Beetle (world_mob_ruin_beetle)
+    // - bramble_imp / root_stalker / canopy_hopper -> Darkbound Bramble Beast (world_mob_bramble_beast)
+    const upgradedMap: Record<string, { key: string; scale: number; shadowW: number; shadowH: number }> = {
+      moss_slime: { key: 'world_mob_horned_slime', scale: 0.78, shadowW: 0.72, shadowH: 0.46 },
+      barkbound_sentinel: { key: 'world_mob_forest_brute', scale: 0.96, shadowW: 1.08, shadowH: 0.65 },
+      overgrown_warden: { key: 'world_mob_forest_brute', scale: 1.06, shadowW: 1.18, shadowH: 0.7 },
+      ruins_beetle: { key: 'world_mob_ruin_beetle', scale: 0.78, shadowW: 0.78, shadowH: 0.48 },
+      spore_wisp: { key: 'world_mob_ruin_beetle', scale: 0.7, shadowW: 0.68, shadowH: 0.42 },
+      bramble_imp: { key: 'world_mob_bramble_beast', scale: 0.72, shadowW: 0.82, shadowH: 0.48 },
+      root_stalker: { key: 'world_mob_bramble_beast', scale: 0.84, shadowW: 0.94, shadowH: 0.54 },
+      canopy_hopper: { key: 'world_mob_bramble_beast', scale: 0.76, shadowW: 0.86, shadowH: 0.5 },
+    };
+
+    const up = upgradedMap[monsterId];
+    if (up && scene.textures.exists(up.key)) {
+      this.upgradedTextureKey = up.key;
+      this.baseScale = up.scale;
+      // Soft borderless semi-transparent drop shadow rgba(15, 22, 38, 0.45) angled down-left
+      this.shadow = scene.add.image(x - 4, y + 2, 'shadow_angled_soft');
+      this.shadow.setScale(up.shadowW, up.shadowH);
+      this.shadow.setDepth(y - 10);
+
+      this.sprite = scene.add.image(x, y, up.key);
+      this.sprite.setOrigin(0.5, 0.92);
+      this.sprite.setScale(up.scale);
+      this.sprite.setDepth(y);
+    } else {
+      const renderScale = this.def.isElite ? 1.06 : 0.96;
+      this.baseScale = renderScale;
+      this.sprite = scene.add.image(x, y, `mob_${monsterId}_0`);
+      this.sprite.setOrigin(0.5, 0.88);
+      this.sprite.setScale(renderScale);
+      this.sprite.setDepth(y);
+    }
 
     const barW = this.def.isElite ? 52 : 34;
     const barOffY = this.def.isElite ? 58 : 44;
@@ -125,13 +160,20 @@ export class MonsterEntity implements CombatTarget {
     this.x += knockX * kbResist * 0.45;
     this.y += knockY * kbResist * 0.45;
 
-    this.vfx.spawnFloatingText(
-      this.x,
-      this.y - 16 * this.def.scale,
-      isCrit ? `${amount}!` : `${amount}`,
-      isCrit ? '#ffe45e' : '#ffffff',
-      isCrit ? 14 : 11
-    );
+    // Pixelated impact sparks + green spore feedback on damage (and warm amber/gold crit callouts)
+    this.vfx.spawnHitSparks(this.x, this.y - 16, isCrit ? 0xffe466 : 0x6ef2ff, isCrit ? 9 : 6);
+    if (isCrit || this.hp <= this.maxHp * 0.35) {
+      this.vfx.spawnSporeBurst(this.x, this.y - 14, isCrit ? 0.78 : 0.56);
+    }
+    if (isCrit) {
+      this.vfx.spawnFloatingText(
+        this.x,
+        this.y - 24,
+        `${amount}!`,
+        '#ffe45e',
+        13
+      );
+    }
 
     if (this.hp <= 0) {
       this.die();
@@ -146,6 +188,7 @@ export class MonsterEntity implements CombatTarget {
       this.activeTelegraph = null;
     }
 
+    this.vfx.spawnSporeBurst(this.x, this.y - 14, this.def.isElite ? 1.35 : 0.88);
     this.vfx.spawnAdditiveRing(
       this.x,
       this.y,
@@ -155,10 +198,13 @@ export class MonsterEntity implements CombatTarget {
       300
     );
 
-    // Physical ground drops (coins + materials)
+    // Physical ground drops (coins, mana orbs & materials)
     const gold =
       this.def.goldMin + Math.floor(Math.random() * (this.def.goldMax - this.def.goldMin + 1));
     this.loot.spawnGold(this.x, this.y, gold);
+    if (this.def.isElite || Math.random() < 0.28) {
+      this.loot.spawnManaOrb(this.x, this.y, this.def.isElite ? 6 : 3);
+    }
     if (this.def.isElite) {
       this.loot.spawnGold(this.x + 10, this.y + 4, Math.round(gold * 0.5));
     }
@@ -174,6 +220,7 @@ export class MonsterEntity implements CombatTarget {
     gameStore.incrementQuest('kill_monsters', 1);
 
     this.sprite.destroy();
+    this.shadow?.destroy();
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
 
@@ -232,8 +279,11 @@ export class MonsterEntity implements CombatTarget {
           );
           this.x = next.x;
           this.y = next.y;
-          this.sprite.setFlipX(dx < -2);
-        } else if (this.attackCooldown <= 0) {
+          if (Math.abs(dx) > 2) this.facingLeft = dx < 0;
+        } else if (
+          this.attackCooldown <= 0 &&
+          ctx.collision.hasLineOfSight(this.x, this.y, targetX, targetY)
+        ) {
           this.startTelegraphAttack(targetX, targetY, hittingTaunt, ctx);
         }
       }
@@ -263,27 +313,33 @@ export class MonsterEntity implements CombatTarget {
       () => {
         this.activeTelegraph = null;
         if (!this.alive) return;
+        this.vfx.spawnSporeBurst(tx, ty - 10, this.def.isElite ? 1.2 : 0.85);
         this.vfx.spawnAdditiveRing(tx, ty, this.def.telegraphRadius * 0.85, 0xff4252, 0xffad66, 220);
 
         if (hittingTaunt) return;
-        const hitDist = Math.hypot(ctx.playerX - tx, ctx.playerY - ty);
+        // CRITICAL FIX: Always read Raseo's LIVE current position at the moment of impact
+        // (never the stale position from 0.8s ago when the telegraph started!) and require LOS.
+        const live = ctx.getPlayerPos();
+        if (!ctx.collision.hasLineOfSight(tx, ty, live.x, live.y)) return;
+
+        const hitDist = Math.hypot(live.x - tx, live.y - ty);
         if (this.def.telegraphShape === 'circle') {
-          if (hitDist <= this.def.telegraphRadius + 8) {
+          if (hitDist <= this.def.telegraphRadius - 2) {
             ctx.onHitPlayer(this.def.att);
           }
         } else if (this.def.telegraphShape === 'cone') {
-          const ang = Math.atan2(ctx.playerY - ty, ctx.playerX - tx);
+          const ang = Math.atan2(live.y - ty, live.x - tx);
           const diff = Math.abs(Phaser.Math.Angle.Wrap(ang - angle));
-          if (hitDist <= this.def.telegraphRadius + 8 && diff <= 0.72) {
+          if (hitDist <= this.def.telegraphRadius - 2 && diff <= 0.62) {
             ctx.onHitPlayer(this.def.att);
           }
         } else {
-          // Line charge
-          const vx = ctx.playerX - tx;
-          const vy = ctx.playerY - ty;
+          // Line charge — strict visual corridor match
+          const vx = live.x - tx;
+          const vy = live.y - ty;
           const proj = vx * Math.cos(angle) + vy * Math.sin(angle);
           const perp = Math.abs(-vx * Math.sin(angle) + vy * Math.cos(angle));
-          if (proj >= -6 && proj <= this.def.telegraphRadius * 1.45 + 8 && perp <= 22) {
+          if (proj >= 0 && proj <= this.def.telegraphRadius * 1.4 && perp <= 16) {
             ctx.onHitPlayer(this.def.att);
           }
         }
@@ -292,14 +348,32 @@ export class MonsterEntity implements CombatTarget {
   }
 
   protected syncVisuals(): void {
-    const frame = Math.floor(this.animClock * 4.2) % 4;
-    const key = `mob_${this.def.id}_${frame}`;
-    this.sprite.setTexture(this.scene.textures.exists(key) ? key : `mob_${this.def.id}_0`);
-    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
-    this.sprite.setDepth(this.y);
+    if (this.upgradedTextureKey) {
+      // Lively squash-and-stretch bouncy motion for Horned Moss Slime, heavy breathing for Brute/Beast/Beetle
+      const isSlime = this.def.id === 'moss_slime';
+      const freq = isSlime ? 5.6 : 3.8;
+      const wave = Math.sin(this.animClock * freq);
+      const sqX = this.baseScale * (1 - wave * (isSlime ? 0.065 : 0.024));
+      const sqY = this.baseScale * (1 + wave * (isSlime ? 0.075 : 0.032));
+      const hopY = isSlime ? Math.max(0, wave) * 4.5 : Math.abs(wave) * 1.4;
+      this.sprite.setScale(this.facingLeft ? -sqX : sqX, sqY);
+      this.sprite.setPosition(Math.round(this.x), Math.round(this.y - hopY));
+      this.sprite.setDepth(this.y);
+      if (this.shadow) {
+        this.shadow.setPosition(Math.round(this.x - 4), Math.round(this.y + 2));
+        this.shadow.setDepth(this.y - 10);
+      }
+    } else {
+      const frame = Math.floor(this.animClock * 4.2) % 4;
+      const key = `mob_${this.def.id}_${frame}`;
+      this.sprite.setTexture(this.scene.textures.exists(key) ? key : `mob_${this.def.id}_0`);
+      this.sprite.setFlipX(this.facingLeft);
+      this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+      this.sprite.setDepth(this.y);
+    }
 
     const barW = this.def.isElite ? 52 : 34;
-    const barY = this.y - (this.def.isElite ? 58 : 44);
+    const barY = this.y - (this.def.isElite ? 62 : 44);
     this.hpBarBg.setPosition(this.x, barY);
     this.hpBarBg.setDepth(this.y + 45);
     this.hpBarFill.setPosition(this.x - barW / 2 + 1, barY);
@@ -311,6 +385,7 @@ export class MonsterEntity implements CombatTarget {
     this.alive = false;
     if (this.activeTelegraph) this.telegraphs.cancel(this.activeTelegraph);
     this.sprite.destroy();
+    this.shadow?.destroy();
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
   }
