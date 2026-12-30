@@ -6,37 +6,44 @@ import { inputManager } from '../engine/InputManager';
 import { DodgeSystem } from '../combat/DodgeSystem';
 import { CombatSystem } from '../combat/CombatSystem';
 
-interface ActiveSkillAnim {
+interface SkillSheetConfig {
   textureKey: string;
+  scale: number; // Scales 192x128 skill frame (~2.0x normal draw box) so Raseo's body stays 100% identical to idle/run height!
+  footOriginY: number;
+}
+
+interface ActiveSkillAnim {
+  config: SkillSheetConfig;
   baseFrame: number; // 0 for Row 1 (Base Skill, frames 0..3), 4 for Row 2 (Rank 3 Combo, frames 4..7)
   timer: number;
   duration: number;
   flipLeft: boolean;
 }
 
-const INDIVIDUAL_SKILL_TEXTURES: Partial<Record<SkillId, string>> = {
-  piercing_thrust: 'raseo_skill_piercing_thrust',
-  gale_rush: 'raseo_skill_gale_rush',
-  arcane_spark: 'raseo_skill_arcane_spark',
-  aegis_pulse: 'raseo_skill_aegis_pulse',
-  tempest_flurry: 'raseo_skill_tempest_flurry',
-  meteor_cleave: 'raseo_skill_meteor_cleave',
-  phantom_blitz: 'raseo_skill_phantom_blitz',
-  astral_nova: 'raseo_skill_astral_nova',
-  ironclad_vigor: 'raseo_skill_ironclad_vigor',
+/**
+ * Custom 8-frame pixel-art skill sheets (4 cols x 2 rows, 192x128/frame).
+ * Normal `raseo_actions` is 128x92 drawn at 0.84 (~53px body height).
+ * Each skill sheet renders at ~1.14-1.24 scale (~220-240px wide, ~2.0-2.2x normal draw box)
+ * anchored strictly on Raseo's boots so his body height matches idle/run 1:1 while VFX extends outward!
+ */
+const INDIVIDUAL_SKILL_CONFIGS: Partial<Record<SkillId, SkillSheetConfig>> = {
+  piercing_thrust: { textureKey: 'raseo_skill_piercing_thrust', scale: 1.15, footOriginY: 0.848 },
+  gale_rush: { textureKey: 'raseo_skill_gale_rush', scale: 1.14, footOriginY: 0.835 },
+  arcane_spark: { textureKey: 'raseo_skill_arcane_spark', scale: 1.2, footOriginY: 0.855 },
+  aegis_pulse: { textureKey: 'raseo_skill_aegis_pulse', scale: 1.2, footOriginY: 0.855 },
+  tempest_flurry: { textureKey: 'raseo_skill_tempest_flurry', scale: 1.16, footOriginY: 0.855 },
+  meteor_cleave: { textureKey: 'raseo_skill_meteor_cleave', scale: 1.18, footOriginY: 0.84 },
+  phantom_blitz: { textureKey: 'raseo_skill_phantom_blitz', scale: 1.24, footOriginY: 0.855 },
+  astral_nova: { textureKey: 'raseo_skill_astral_nova', scale: 1.18, footOriginY: 0.83 },
+  ironclad_vigor: { textureKey: 'raseo_skill_ironclad_vigor', scale: 1.18, footOriginY: 0.84 },
 };
 
 /**
- * Upgraded Raseo Controller powered by the 4x6 Action Sprite Sheet (raseo_actions, 128x92/frame):
- * - Row 1 (0..5): 8-way Idle (0 South, 1 SE/SW, 2 E/W, 3 NE/NW, 4 North) + Combat Ready Stance (5)
- *                 with subtle 6-step idle bobbing and clean horizontal scaleX(-1) flip when facing West/SW/NW.
- * - Row 2 (6..11): 6-frame Run Cycle synchronized to actual ground displacement (~12 FPS at base move speed,
- *                  zero moonwalking/sliding) with foot dust puffs on starts, direction turns, and foot-plants.
- * - Row 3 (12..17): 6-frame Sword Attack Combo synced to CombatSystem (hitboxes strictly on Frames 3=14 & 5=16).
- * - Row 4 (18..23): Dash/Roll (18..20) with invincibility + trailing motion blur & launch dust;
- *                   Whirlwind Spin (21..22 rapid loop + 360° cyan wind vortex, 23 finish recovery).
- * - Bottom-center foot anchor (0.5, 0.945) so sprite never shifts/jumps vertically between frames.
- * - Soft borderless semi-transparent drop shadow rgba(15, 22, 38, 0.45) angled slightly down-left.
+ * Raseo Controller powered by the 4x6 Action Sprite Sheet (raseo_actions, 128x92/frame)
+ * and the 9 custom 2x4 Pixel-Art Skill Sprite Sheets (192x128/frame):
+ * - 100% solid opacity (Normal blend mode, alpha = 1.0) on Raseo's body across all states.
+ * - Normal attack strictly matches Soul Tree unlock tier (1-Hit base, 2-Hit Lv.3, 3-Hit Lv.10).
+ * - Preserves horizontal facingLeft/facingRight cleanly across skill cast -> combat-ready -> idle.
  */
 export class Player {
   public scene: Phaser.Scene;
@@ -53,12 +60,11 @@ export class Player {
 
   private readonly baseScale = 0.84;
   private readonly footOriginY = 0.945;
-  private readonly skillFootOriginY = 0.859; // Matches targetFootY = 110 / 128 in skill_<id>.png
 
-  // Active dedicated skill sprite animation (Skill Sheets 1-3)
+  // Active custom 8-frame pixel-art skill animation
   private activeSkillAnim: ActiveSkillAnim | null = null;
 
-  // Stride-synchronized run state (prevents moonwalking!)
+  // Stride-synchronized run state
   private strideAccum = 0;
   private runFrame = 0;
   private wasMoving = false;
@@ -80,14 +86,15 @@ export class Player {
     this.x = x;
     this.y = y;
 
-    // Soft borderless semi-transparent drop shadow rgba(15, 22, 38, 0.45) angled down-left
+    // Soft borderless semi-transparent drop shadow angled down-left
     this.shadow = scene.add.image(x - 4, y + 2, 'shadow_angled_soft');
     this.shadow.setScale(0.56, 0.44);
     this.shadow.setDepth(y - 10);
 
     const hasSheet = scene.textures.exists('raseo_actions');
     this.sprite = scene.add.sprite(x, y, hasSheet ? 'raseo_actions' : 'raseo_down_idle_0', 0);
-    // Exact bottom-center foot anchor so Raseo NEVER jumps vertically between animations!
+    this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+    this.sprite.setAlpha(1);
     this.sprite.setOrigin(0.5, this.footOriginY);
     this.sprite.setScale(hasSheet ? this.baseScale : 1);
     this.sprite.setDepth(y);
@@ -110,9 +117,10 @@ export class Player {
   }
 
   /**
-   * Triggers Raseo's dedicated 4-frame skill animation from his individual 2x4 skill sheet:
+   * Triggers Raseo's custom 8-frame pixel-art skill sheet animation:
    * - Row 1 (Frames 0..3): Base Skill (Peak Impact = Frame 3 / index 2)
    * - Row 2 (Frames 4..7): Rank 3 Combo (Peak Impact = Frame 7 / index 6)
+   * Locks facingLeft & horizontal facingAngle so Raseo keeps facing the exact same direction after casting!
    */
   public triggerSkillAnim(
     skillId: SkillId,
@@ -120,16 +128,20 @@ export class Player {
     aimAngle: number,
     durationSec = 0.5
   ): void {
-    this.setFacingFromAngle(aimAngle);
+    const cos = Math.cos(aimAngle);
+    const flipLeft = cos < -0.15 ? true : cos > 0.15 ? false : this.facingLeft;
+    this.facingLeft = flipLeft;
+    this.facingAngle = flipLeft ? Math.PI : 0;
     this.combatReadyTimer = 4.0;
-    const textureKey = INDIVIDUAL_SKILL_TEXTURES[skillId];
-    if (!textureKey || !this.scene.textures.exists(textureKey)) return;
+
+    const config = INDIVIDUAL_SKILL_CONFIGS[skillId];
+    if (!config || !this.scene.textures.exists(config.textureKey)) return;
     this.activeSkillAnim = {
-      textureKey,
+      config,
       baseFrame: isCombo ? 4 : 0,
       timer: durationSec,
       duration: durationSec,
-      flipLeft: Math.cos(aimAngle) < -0.15 ? true : Math.cos(aimAngle) > 0.15 ? false : this.facingLeft,
+      flipLeft,
     };
   }
 
@@ -157,29 +169,17 @@ export class Player {
    * Maps facingAngle to Row 1 directional idle frame (0..4) + horizontal flip for West/SW/NW.
    */
   private getDirectionalIdlePose(): { frame: number; flipLeft: boolean } {
-    // Normalize angle to [-PI, PI], where 0 = East, +PI/2 = South, -PI/2 = North
     const deg = Phaser.Math.RadToDeg(Phaser.Math.Angle.Wrap(this.facingAngle));
-    // South: 67.5 .. 112.5
     if (deg >= 67.5 && deg <= 112.5) return { frame: 0, flipLeft: false };
-    // Southeast: 22.5 .. 67.5
     if (deg > 22.5 && deg < 67.5) return { frame: 1, flipLeft: false };
-    // Southwest: 112.5 .. 157.5 -> SE flipped horizontally
     if (deg > 112.5 && deg < 157.5) return { frame: 1, flipLeft: true };
-    // East: -22.5 .. 22.5
     if (deg >= -22.5 && deg <= 22.5) return { frame: 2, flipLeft: false };
-    // West: > 157.5 or < -157.5 -> East flipped horizontally
     if (deg >= 157.5 || deg <= -157.5) return { frame: 2, flipLeft: true };
-    // Northeast: -67.5 .. -22.5
     if (deg >= -67.5 && deg < -22.5) return { frame: 3, flipLeft: false };
-    // Northwest: -157.5 .. -112.5 -> NE flipped horizontally
     if (deg > -157.5 && deg <= -112.5) return { frame: 3, flipLeft: true };
-    // North: -112.5 .. -67.5
     return { frame: 4, flipLeft: false };
   }
 
-  /**
-   * Spawns subtle pixel-crisp dust puffs at Raseo's feet when starting to run, turning sharply, or planting feet.
-   */
   private spawnFootDust(dirX: number, dirY: number, count = 2): void {
     const baseAng = Math.atan2(-dirY, -dirX);
     for (let i = 0; i < count; i++) {
@@ -222,7 +222,6 @@ export class Player {
     if (this.combatReadyTimer > 0) this.combatReadyTimer = Math.max(0, this.combatReadyTimer - dtSec);
     if (combat.isAttackAnimating) this.combatReadyTimer = 3.8;
 
-    // Row 4 Frames 1-3 (indices 18..20) for Dash / Roll afterimage ghost
     const ghostFrame = hasSheet
       ? 18 + Math.min(2, Math.floor(dodge.progress * 3))
       : undefined;
@@ -239,7 +238,7 @@ export class Player {
       this.scene,
       this.x,
       this.y,
-      this.sprite.texture.key,
+      'raseo_actions',
       ghostFrame,
       dodgeFacingLeft,
       hasSheet ? this.baseScale : 1
@@ -248,19 +247,15 @@ export class Player {
     let dx = 0;
     let dy = 0;
     const moveMag = Math.hypot(move.x, move.y);
-    let moving = false;
 
     if (dodgeVel) {
       dx = dodgeVel.vx * dtSec;
       dy = dodgeVel.vy * dtSec;
-      moving = true;
       this.setFacingFromAngle(Math.atan2(dodgeVel.vy, dodgeVel.vx));
     } else if (moveMag > 0.05) {
-      // Slight speed softening during sword swing so strikes feel grounded
       const swingFactor = combat.isAttackAnimating ? 0.52 : 1.0;
       dx = move.x * stats.moveSpeed * swingFactor * dtSec;
       dy = move.y * stats.moveSpeed * swingFactor * dtSec;
-      moving = true;
       this.setFacingFromAngle(Math.atan2(move.y, move.x));
     }
 
@@ -274,7 +269,6 @@ export class Player {
     const movedDist = Math.hypot(this.x - oldX, this.y - oldY);
     const actuallyMoving = movedDist > 0.15;
 
-    // Emit subtle dust puffs on run start or sharp direction change
     if (actuallyMoving && !dodge.isDodging) {
       const dirX = (this.x - oldX) / movedDist;
       const dirY = (this.y - oldY) / movedDist;
@@ -288,10 +282,12 @@ export class Player {
     }
     this.wasMoving = actuallyMoving;
 
-    // Active Skill Sheet animation timer
+    // Active custom skill sheet animation timer (preserves facingLeft on completion!)
     if (this.activeSkillAnim) {
       this.activeSkillAnim.timer -= dtSec;
       if (this.activeSkillAnim.timer <= 0) {
+        this.facingLeft = this.activeSkillAnim.flipLeft;
+        this.facingAngle = this.facingLeft ? Math.PI : 0;
         this.activeSkillAnim = null;
       }
     }
@@ -308,44 +304,51 @@ export class Player {
     }
 
     let flipLeft = this.facingLeft;
-    let scaleY = this.baseScale;
-    let bobOffsetY = 0;
+    let drawScaleX = this.baseScale;
+    let drawScaleY = this.baseScale;
 
     if (hasSheet) {
-      if (this.activeSkillAnim && this.scene.textures.exists(this.activeSkillAnim.textureKey)) {
-        // 4-frame individual skill / Rank 3 combo sequence:
-        // Frame 0 (0.00-0.22): Wind-up | Frame 1 (0.22-0.44): Launch
-        // Frame 2 (0.44-0.76): Peak Impact (Frame 3 Base / Frame 7 Rank 3) | Frame 3 (0.76-1.00): Recovery
+      if (
+        this.activeSkillAnim &&
+        this.scene.textures.exists(this.activeSkillAnim.config.textureKey)
+      ) {
+        // Custom 8-frame pixel-art skill sheet drawn at enlarged scale so Raseo's body stays 1:1 with idle/run!
+        const { config, baseFrame } = this.activeSkillAnim;
         const prog = 1 - this.activeSkillAnim.timer / this.activeSkillAnim.duration;
-        const step = prog < 0.22 ? 0 : prog < 0.44 ? 1 : prog < 0.76 ? 2 : 3;
-        this.sprite.setOrigin(0.5, this.skillFootOriginY);
-        this.sprite.setTexture(this.activeSkillAnim.textureKey, this.activeSkillAnim.baseFrame + step);
+        const step = prog < 0.22 ? 0 : prog < 0.44 ? 1 : prog < 0.78 ? 2 : 3;
+        this.sprite.setOrigin(0.5, config.footOriginY);
+        this.sprite.setTexture(config.textureKey, baseFrame + step);
         flipLeft = this.activeSkillAnim.flipLeft;
+        drawScaleX = config.scale;
+        drawScaleY = config.scale;
       } else {
         this.sprite.setOrigin(0.5, this.footOriginY);
+
         if (whirlwindActive) {
-          // Row 4 Frames 4-5 (indices 21..22): rapid looping 360° Whirlwind spin
           const elapsed = this.whirlwindDuration - this.whirlwindTimer;
           const frameIdx = 21 + (Math.floor(elapsed * 15) % 2);
           this.sprite.setTexture('raseo_actions', frameIdx);
           flipLeft = this.facingLeft;
         } else if (whirlwindFinishing) {
-          // Row 4 Frame 6 (index 23): Whirlwind finish recovery pose
           this.sprite.setTexture('raseo_actions', 23);
           flipLeft = this.facingLeft;
         } else if (dodge.isDodging) {
-          // Row 4 Frames 1-3 (indices 18..20): Low Roll / Dash!
           const f = Math.min(2, Math.floor(dodge.progress * 3));
           this.sprite.setTexture('raseo_actions', 18 + f);
           flipLeft = dodgeFacingLeft;
         } else if (combat.isAttackAnimating) {
-          // Row 3 (indices 12..17): 6-frame Sword Attack Combo!
-          // Frame 1 (12) wind-up, 2-3 (13-14) forward cyan slash, 4-5 (15-16) heavy downward arc, 6 (17) recovery
-          const f = Math.min(5, Math.floor(combat.attackAnimProgress * 6));
-          this.sprite.setTexture('raseo_actions', 12 + f);
+          // Match normal attack animation strictly to unlocked Soul Tree hit tier (1-Hit base, 2-Hit Lv.3, 3-Hit Lv.10)
+          const hits = combat.activeComboHits;
+          const seq =
+            hits === 1
+              ? [12, 13, 14, 17]
+              : hits === 2
+                ? [12, 13, 14, 15, 16, 17]
+                : [12, 13, 14, 15, 16, 21, 14, 17];
+          const idx = Math.min(seq.length - 1, Math.floor(combat.attackAnimProgress * seq.length));
+          this.sprite.setTexture('raseo_actions', seq[idx]);
           flipLeft = this.facingLeft;
         } else if (actuallyMoving) {
-          // Row 2 (indices 6..11): Stride-synced 6-frame Run Cycle (~12 FPS at base speed ~140px/s -> ~11.6px/frame)
           const stridePerFrame = 11.4;
           const prevFrame = this.runFrame;
           this.strideAccum += movedDist / stridePerFrame;
@@ -353,7 +356,6 @@ export class Player {
             const steps = Math.floor(this.strideAccum);
             this.strideAccum -= steps;
             this.runFrame = (this.runFrame + steps) % 6;
-            // Tiny dust puff on strong foot-plant frames (frames 2 and 5 of run cycle)
             if ((this.runFrame === 1 || this.runFrame === 4) && prevFrame !== this.runFrame && this.dustCooldown <= 0) {
               this.spawnFootDust(this.prevMoveDirX, this.prevMoveDirY, 1);
               this.dustCooldown = 0.24;
@@ -362,12 +364,12 @@ export class Player {
           this.sprite.setTexture('raseo_actions', 6 + this.runFrame);
           flipLeft = this.facingLeft;
         } else {
-          // Row 1 (indices 0..5): Directional Idle or Combat Ready Stance (Frame 5) + 6-frame subtle idle bobbing
           this.idleClock += dtSec;
           this.runFrame = 0;
           this.strideAccum = 0;
 
           if (this.combatReadyTimer > 0) {
+            // Preserve exact last horizontal facing direction (never flip backward after casting!)
             this.sprite.setTexture('raseo_actions', 5);
             flipLeft = this.facingLeft;
           } else {
@@ -376,32 +378,28 @@ export class Player {
             flipLeft = pose.flipLeft;
           }
 
-          // Subtle 6-frame idle breathing/bobbing cycle anchored strictly at bottom feet
           const bobStep = Math.floor(this.idleClock * 6) % 6;
           const bobCurve = [0, 0.008, 0.016, 0.02, 0.012, 0.004][bobStep];
-          scaleY = this.baseScale * (1 + bobCurve);
-          bobOffsetY = 0; // Origin stays glued to bottom center feet!
+          drawScaleY = this.baseScale * (1 + bobCurve);
         }
       }
 
-      // Clean horizontal mirroring via negative scaleX (exact scaleX(-1) equivalent)
+      // Lock 100% solid normal rendering on Raseo's body across all animations
+      this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+      this.sprite.setAlpha(1);
       this.sprite.setFlipX(false);
-      this.sprite.setScale(flipLeft ? -this.baseScale : this.baseScale, scaleY);
+      this.sprite.setScale(flipLeft ? -drawScaleX : drawScaleX, drawScaleY);
     }
 
-    // Subtle shimmer during dodge i-frames
-    this.sprite.setAlpha(dodge.isInvulnerable ? 0.8 + Math.sin(timeMs * 0.05) * 0.18 : 1);
-
-    this.sprite.setPosition(Math.round(this.x), Math.round(this.y + bobOffsetY));
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
     this.sprite.setDepth(this.y);
 
-    // Shadow subtly compresses when rolling or idle-breathing
     const shScale = dodge.isDodging ? 0.48 : 0.56;
     this.shadow.setScale(shScale, 0.44);
     this.shadow.setPosition(Math.round(this.x - 4), Math.round(this.y + 2));
     this.shadow.setDepth(this.y - 10);
 
-    // Dynamic 360-degree swirling cyan wind vortex layered with Row 4 Whirlwind spin!
+    // 360-degree swirling cyan wind vortex layered with Row 4 Whirlwind spin
     this.whirlwindGfx.clear();
     if (whirlwindActive || whirlwindFinishing) {
       const fade = whirlwindActive ? 1 : this.whirlwindFinishTimer / 0.14;

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DUNGEON_BY_ID } from '../data/dungeons';
+import { GEAR } from '../data/gear';
 import { ITEM_BY_ID } from '../data/items';
 import { DungeonId } from '../data/types';
 import { buildEnvironmentTextures } from '../engine/PixelArtAtlas';
@@ -48,6 +49,14 @@ interface RuntimeChest {
   sprite: Phaser.GameObjects.Image;
 }
 
+interface PendingMonsterRespawn {
+  monsterId: string;
+  x: number;
+  y: number;
+  zoneIndex: number;
+  timer: number;
+}
+
 interface RuntimeBreakable extends CombatTarget {
   kind: 'barrel' | 'urn';
   sprite: Phaser.GameObjects.Image;
@@ -76,7 +85,9 @@ export class DungeonScene extends Phaser.Scene {
   private pendingPetRebuild = false;
   private monsters: MonsterEntity[] = [];
   private bosses: BossEntity[] = [];
+  private pendingRespawns: PendingMonsterRespawn[] = [];
   private zoneGateElitesRemaining: Record<number, number> = {};
+  private activeBossMusic = false;
   private breakables: RuntimeBreakable[] = [];
   private barriers: RuntimeBarrier[] = [];
   private chests: RuntimeChest[] = [];
@@ -104,7 +115,10 @@ export class DungeonScene extends Phaser.Scene {
     buildDungeonDetailProps(this);
     buildCharacterAndEntityTextures(this);
     ensureRaseoAnimations(this);
-    audioEngine.setMode('dungeon');
+    this.activeBossMusic = false;
+    audioEngine.setMode(
+      this.dungeonId === 'misty_deepwood' ? 'dungeon_deepwood' : 'dungeon_ruins'
+    );
     gameStore.startDungeonRun(this.dungeonId);
 
     this.layout = generateDungeon(this.dungeonId);
@@ -314,12 +328,9 @@ export class DungeonScene extends Phaser.Scene {
             });
           }
           eventBus.emit('audio:play', 'hit');
-          // Drop coin pile or glowing blue mana orb!
-          const roll = Math.random();
-          if (roll < 0.45) {
-            this.loot.spawnGold(br.x, br.y, 4 + Math.floor(Math.random() * 6));
-          } else if (roll < 0.78) {
-            this.loot.spawnManaOrb(br.x, br.y, 4);
+          // Small chance for breakable barrels/urns to hold coins (50% reduced gold drops, no free mana orbs)
+          if (Math.random() < 0.22) {
+            this.loot.spawnGold(br.x, br.y, Math.max(1, Math.round((3 + Math.floor(Math.random() * 5)) * 0.5)));
           }
           br.sprite.destroy();
           br.shadow.destroy();
@@ -331,14 +342,7 @@ export class DungeonScene extends Phaser.Scene {
     anchors.barrels.forEach((b, i) => spawnBreakable('barrel', b.x, b.y, i));
     anchors.urns.forEach((u, i) => spawnBreakable('urn', u.x, u.y, i));
 
-    // Glowing blue mana orbs & golden coin piles scattered across corners!
-    for (const mo of anchors.manaOrbs) {
-      this.loot.spawnManaOrb(mo.x, mo.y, 5, true);
-      this.lighting.addPointLight(mo.x, mo.y - 4, 'cyan', 0.48, 0.3, 0.08, 0.006);
-    }
-    for (const cp of anchors.coinPiles) {
-      this.loot.spawnGold(cp.x, cp.y, 8 + Math.floor(Math.random() * 8), true);
-    }
+    // (No free scattered floor gold or MP orbs — gold comes from chests/monsters & MP orbs drop rarely from monsters!)
 
     // Glowing blue/emerald mushroom clusters with localized glow pools
     for (const m of anchors.mushrooms) {
@@ -506,7 +510,27 @@ export class DungeonScene extends Phaser.Scene {
     this.loot.spawnGold(c.x, c.y + 8, c.gold);
     this.loot.spawnMaterial(c.x, c.y + 8, c.itemId, c.itemCount);
     const matName = ITEM_BY_ID[c.itemId]?.name ?? c.itemId;
-    gameStore.pushToast(`Chest opened! Found ${c.gold}g & ${c.itemCount}× ${matName}`, 'gold');
+
+    // 8% chance (5-10% range) for dungeon chests to drop a Tier-1 basic gear item!
+    let gearDropName: string | null = null;
+    if (Math.random() < 0.08) {
+      const basicGear = GEAR.filter((g) => g.tier === 1 && !gameStore.save.ownedGear.includes(g.id));
+      if (basicGear.length > 0) {
+        const chosen = basicGear[Math.floor(Math.random() * basicGear.length)];
+        if (gameStore.grantGear(chosen.id)) {
+          gearDropName = chosen.name;
+          this.vfx.spawnFloatingText(c.x, c.y - 22, `GEAR: ${chosen.name}!`, '#ffe466', 11);
+          eventBus.emit('audio:play', 'levelup');
+        }
+      }
+    }
+
+    gameStore.pushToast(
+      gearDropName
+        ? `Chest! Found ${c.gold}g, ${c.itemCount}× ${matName} & Basic Gear: ${gearDropName}!`
+        : `Chest opened! Found ${c.gold}g & ${c.itemCount}× ${matName}`,
+      'gold'
+    );
     eventBus.emit('audio:play', 'coin');
     return true;
   }
@@ -573,9 +597,34 @@ export class DungeonScene extends Phaser.Scene {
     });
   }
 
+  private spawnRegularMonster(monsterId: string, x: number, y: number, zoneIndex: number): void {
+    const mob = new MonsterEntity(
+      this,
+      this.vfx,
+      this.telegraphs,
+      this.loot,
+      monsterId,
+      x,
+      y,
+      zoneIndex,
+      () => {
+        // Non-boss monsters respawn after 32–42 seconds (bosses NEVER respawn mid-run!)
+        this.pendingRespawns.push({
+          monsterId,
+          x,
+          y,
+          zoneIndex,
+          timer: 32 + Math.random() * 10,
+        });
+      }
+    );
+    this.monsters.push(mob);
+  }
+
   private spawnMonstersAndElites(): void {
     this.monsters = [];
     this.bosses = [];
+    this.pendingRespawns = [];
     this.zoneGateElitesRemaining = {};
     for (const s of this.layout.spawns) {
       if (s.isElite) {
@@ -610,17 +659,7 @@ export class DungeonScene extends Phaser.Scene {
         this.bosses.push(boss);
         this.monsters.push(boss);
       } else {
-        const mob = new MonsterEntity(
-          this,
-          this.vfx,
-          this.telegraphs,
-          this.loot,
-          s.monsterId,
-          s.x,
-          s.y,
-          s.zoneIndex
-        );
-        this.monsters.push(mob);
+        this.spawnRegularMonster(s.monsterId, s.x, s.y, s.zoneIndex);
       }
     }
   }
@@ -759,6 +798,32 @@ export class DungeonScene extends Phaser.Scene {
         this.player.markCombatAction();
         this.player.setFacingFromAngle(res.aimAngle);
       }
+    }
+
+    // Timed respawn for regular (non-boss) dungeon monsters when Raseo is safely away
+    for (let i = this.pendingRespawns.length - 1; i >= 0; i--) {
+      const r = this.pendingRespawns[i];
+      r.timer -= dtSec;
+      if (r.timer <= 0 && Math.hypot(this.player.x - r.x, this.player.y - r.y) > 140) {
+        this.pendingRespawns.splice(i, 1);
+        this.spawnRegularMonster(r.monsterId, r.x, r.y, r.zoneIndex);
+        this.vfx.spawnAdditiveRing(r.x, r.y, 26, 0x5df28f, 0xd4ffad, 300);
+      }
+    }
+
+    // Dynamically switch between Dungeon Exploration music and intense Boss Fight music!
+    const engagedBoss = this.bosses.some(
+      (b) => b.alive && Math.hypot(b.x - this.player.x, b.y - this.player.y) <= 275
+    );
+    if (engagedBoss !== this.activeBossMusic) {
+      this.activeBossMusic = engagedBoss;
+      audioEngine.setMode(
+        engagedBoss
+          ? 'boss'
+          : this.dungeonId === 'misty_deepwood'
+            ? 'dungeon_deepwood'
+            : 'dungeon_ruins'
+      );
     }
 
     // Update all monsters & corner elite bosses

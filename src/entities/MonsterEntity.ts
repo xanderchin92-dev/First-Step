@@ -15,7 +15,7 @@ export interface MonsterUpdateContext {
   getPlayerPos: () => { x: number; y: number };
   collision: CollisionSystem;
   onHitPlayer: (dmg: number) => void;
-  onBodyTouch?: (monsterAtt: number, isElite: boolean, zoneIndex: number) => void;
+  onBodyTouch?: (monsterAtt: number, isElite: boolean, zoneIndex: number) => boolean;
 }
 
 /**
@@ -57,6 +57,12 @@ export class MonsterEntity implements CombatTarget {
   protected stunTimer = 0;
   protected flashTimer = 0;
   protected animClock = Math.random() * 5;
+  protected attackPoseTimer = 0;
+  protected attackPoseKey: string | null = null;
+  protected bodyRushTimer = 0;
+  protected bodyRushCooldown = 4.5 + Math.random() * 4.5;
+  protected bodyRushDirX = 0;
+  protected bodyRushDirY = 0;
   protected onDeathCallback?: () => void;
 
   constructor(
@@ -93,6 +99,8 @@ export class MonsterEntity implements CombatTarget {
       moss_slime: { key: 'world_mob_horned_slime', scale: 0.78, shadowW: 0.72, shadowH: 0.46 },
       barkbound_sentinel: { key: 'world_mob_forest_brute', scale: 0.96, shadowW: 1.08, shadowH: 0.65 },
       overgrown_warden: { key: 'world_mob_forest_brute', scale: 1.06, shadowW: 1.18, shadowH: 0.7 },
+      thornweaver_matriarch: { key: 'boss_thornweaver_idle_0', scale: 0.96, shadowW: 1.18, shadowH: 0.68 },
+      hollow_moss_knight: { key: 'mob_ruin_golem_idle', scale: 0.86, shadowW: 0.92, shadowH: 0.54 },
       ruins_beetle: { key: 'world_mob_ruin_beetle', scale: 0.78, shadowW: 0.78, shadowH: 0.48 },
       spore_wisp: { key: 'world_mob_ruin_beetle', scale: 0.7, shadowW: 0.68, shadowH: 0.42 },
       verdant_arcanist: { key: 'world_mob_ruin_beetle', scale: 0.96, shadowW: 0.98, shadowH: 0.58 },
@@ -172,20 +180,18 @@ export class MonsterEntity implements CombatTarget {
       this.y += ky;
     }
 
-    // Pixelated impact sparks + green spore feedback on damage (and warm amber/gold crit callouts)
+    // Always display floating damage numbers on every hit (white for normal hits, bold gold for crits!)
     this.vfx.spawnHitSparks(this.x, this.y - 16, isCrit ? 0xffe466 : 0x6ef2ff, isCrit ? 9 : 6);
     if (isCrit || this.hp <= this.maxHp * 0.35) {
       this.vfx.spawnSporeBurst(this.x, this.y - 14, isCrit ? 0.78 : 0.56);
     }
-    if (isCrit) {
-      this.vfx.spawnFloatingText(
-        this.x,
-        this.y - 24,
-        `${amount}!`,
-        '#ffe45e',
-        13
-      );
-    }
+    this.vfx.spawnFloatingText(
+      this.x,
+      this.y - 24,
+      isCrit ? `${amount}!` : `${amount}`,
+      isCrit ? '#ffe45e' : '#ffffff',
+      isCrit ? 14 : 11
+    );
 
     if (this.hp <= 0) {
       this.die();
@@ -210,15 +216,22 @@ export class MonsterEntity implements CombatTarget {
       300
     );
 
-    // Physical ground drops (coins, mana orbs & materials)
-    const gold =
-      this.def.goldMin + Math.floor(Math.random() * (this.def.goldMax - this.def.goldMin + 1));
-    this.loot.spawnGold(this.x, this.y, gold);
-    if (this.def.isElite || Math.random() < 0.28) {
-      this.loot.spawnManaOrb(this.x, this.y, this.def.isElite ? 6 : 3);
+    // Monster Loot Drops (gold reduced by 50%):
+    // - Gold is NOT guaranteed on every monster (55% normal, 90% elite/boss)
+    // - MP Regen Orb drops rarely from monsters (7% normal, 10% elite/boss — 5-10% range!)
+    const goldChance = this.def.isElite ? 0.9 : 0.55;
+    if (Math.random() < goldChance) {
+      const rawGold =
+        this.def.goldMin + Math.floor(Math.random() * (this.def.goldMax - this.def.goldMin + 1));
+      const gold = Math.max(1, Math.round(rawGold * 0.5));
+      this.loot.spawnGold(this.x, this.y, gold);
+      if (this.def.isElite && Math.random() < 0.5) {
+        this.loot.spawnGold(this.x + 10, this.y + 4, Math.max(1, Math.round(gold * 0.4)));
+      }
     }
-    if (this.def.isElite) {
-      this.loot.spawnGold(this.x + 10, this.y + 4, Math.round(gold * 0.5));
+    const manaChance = this.def.isElite ? 0.1 : 0.07;
+    if (Math.random() < manaChance) {
+      this.loot.spawnManaOrb(this.x, this.y, this.def.isElite ? 6 : 4);
     }
     for (const drop of this.def.drops) {
       if (Math.random() <= drop.chance) {
@@ -245,6 +258,11 @@ export class MonsterEntity implements CombatTarget {
 
     this.animClock += ctx.dtSec;
     this.attackCooldown = Math.max(0, this.attackCooldown - ctx.dtSec);
+    if (this.attackPoseTimer > 0) {
+      this.attackPoseTimer = Math.max(0, this.attackPoseTimer - ctx.dtSec);
+      if (this.attackPoseTimer <= 0) this.attackPoseKey = null;
+    }
+    if (this.bodyRushCooldown > 0) this.bodyRushCooldown = Math.max(0, this.bodyRushCooldown - ctx.dtSec);
 
     if (this.flashTimer > 0) {
       this.flashTimer -= ctx.dtSec;
@@ -278,22 +296,64 @@ export class MonsterEntity implements CombatTarget {
     const dist = Math.hypot(dx, dy);
 
     // Body-touch contact damage when Raseo collides with an alive monster's body
-    // (scales sharply from Barrier 2 onward, especially from Elites/Bosses!)
     const distToPlayer = Math.hypot(ctx.playerX - this.x, ctx.playerY - this.y);
-    if (distToPlayer <= this.radius + 9 && ctx.onBodyTouch) {
-      ctx.onBodyTouch(this.def.att, this.def.isElite, this.zoneIndex);
+    if (distToPlayer <= this.radius + 11 && ctx.onBodyTouch) {
+      const landed = ctx.onBodyTouch(this.def.att, this.def.isElite, this.zoneIndex);
+      if (landed && this.bodyRushTimer > 0) {
+        // Body-touch pursuit succeeded -> stop the walk-over action immediately!
+        this.bodyRushTimer = 0;
+      }
     }
 
     // Don't move while winding up a telegraph
     if (!this.activeTelegraph) {
-      const aggroRange = this.def.isElite ? 285 : 210;
+      // More aggressive detection & pursuit range
+      const aggroRange = this.def.isElite ? 350 : 275;
       const effectiveAttackRange =
         this.def.isElite && this.zoneIndex >= 1
           ? Math.max(this.def.attackRange, 185)
           : this.def.attackRange;
-      if (dist <= aggroRange) {
-        if (dist > effectiveAttackRange * 0.86) {
-          const spd = this.def.spd * this.slowFactor;
+
+      // Melee / Charger / Boss body-touch walk-over action:
+      // Persists up to 5.0 seconds OR stops immediately upon successful body-touch hit!
+      if (this.bodyRushTimer > 0) {
+        this.bodyRushTimer = Math.max(0, this.bodyRushTimer - ctx.dtSec);
+        const pdx = ctx.playerX - this.x;
+        const pdy = ctx.playerY - this.y;
+        const pdist = Math.max(1, Math.hypot(pdx, pdy));
+        const rushSpd = this.def.spd * 1.38 * this.slowFactor;
+        const next = ctx.collision.moveCircle(
+          this.x,
+          this.y,
+          (pdx / pdist) * rushSpd * ctx.dtSec,
+          (pdy / pdist) * rushSpd * ctx.dtSec,
+          this.radius
+        );
+        this.x = next.x;
+        this.y = next.y;
+        if (Math.abs(pdx) > 1.5) this.facingLeft = pdx < 0;
+      } else if (dist <= aggroRange) {
+        // Seldom trigger the 5-second body-touch walk-over pursuit on melee/charger/boss monsters
+        const isMeleeKind = this.def.behavior !== 'ranged';
+        if (
+          isMeleeKind &&
+          !hittingTaunt &&
+          this.bodyRushCooldown <= 0 &&
+          dist > this.radius + 14 &&
+          dist <= 210 &&
+          ctx.collision.hasLineOfSight(this.x, this.y, ctx.playerX, ctx.playerY)
+        ) {
+          this.bodyRushCooldown = this.def.isElite ? 8.5 + Math.random() * 4.5 : 9.5 + Math.random() * 5.0;
+          if (Math.random() < (this.def.isElite ? 0.32 : 0.28)) {
+            this.bodyRushTimer = 5.0;
+            this.vfx.spawnHitSparks(this.x, this.y - 12, 0xff4d4d, 5);
+            this.syncVisuals();
+            return;
+          }
+        }
+
+        if (dist > effectiveAttackRange * 0.84) {
+          const spd = this.def.spd * 1.12 * this.slowFactor;
           const next = ctx.collision.moveCircle(
             this.x,
             this.y,
@@ -326,6 +386,14 @@ export class MonsterEntity implements CombatTarget {
     const tx = this.def.behavior === 'ranged' ? targetX : this.x;
     const ty = this.def.behavior === 'ranged' ? targetY : this.y;
 
+    // Barrier 3 Ruin Golem Guard custom cyan rune slam & energy beam animation!
+    const isRuinGolem = this.def.id === 'hollow_moss_knight' && this.scene.textures.exists('mob_ruin_golem_beam');
+    if (isRuinGolem) {
+      this.facingLeft = targetX < this.x;
+      this.attackPoseKey = 'mob_ruin_golem_shield';
+      this.attackPoseTimer = this.def.telegraphTime + 0.1;
+    }
+
     this.attackCooldown = this.def.attackCooldown + this.def.telegraphTime;
     this.activeTelegraph = this.telegraphs.spawn(
       this.def.telegraphShape,
@@ -337,8 +405,24 @@ export class MonsterEntity implements CombatTarget {
       () => {
         this.activeTelegraph = null;
         if (!this.alive) return;
-        this.vfx.spawnSporeBurst(tx, ty - 10, this.def.isElite ? 1.2 : 0.85);
-        this.vfx.spawnAdditiveRing(tx, ty, this.def.telegraphRadius * 0.85, 0xff4252, 0xffad66, 220);
+        if (isRuinGolem) {
+          this.attackPoseKey = Math.random() < 0.55 ? 'mob_ruin_golem_beam' : 'mob_ruin_golem_slam';
+          this.attackPoseTimer = 0.42;
+          this.vfx.spawnWindRibbon(
+            this.x,
+            this.y - 16,
+            this.x + Math.cos(angle) * (this.def.telegraphRadius * 1.4),
+            this.y - 16 + Math.sin(angle) * (this.def.telegraphRadius * 1.4),
+            0x36e8ff,
+            0xcfffff,
+            18,
+            260
+          );
+          this.vfx.spawnAdditiveRing(this.x, this.y - 8, 36, 0x36e8ff, 0xffffff, 220);
+        } else {
+          this.vfx.spawnSporeBurst(tx, ty - 10, this.def.isElite ? 1.2 : 0.85);
+          this.vfx.spawnAdditiveRing(tx, ty, this.def.telegraphRadius * 0.85, 0xff4252, 0xffad66, 220);
+        }
 
         if (hittingTaunt) return;
         // CRITICAL FIX: Always read Raseo's LIVE current position at the moment of impact
@@ -373,7 +457,28 @@ export class MonsterEntity implements CombatTarget {
 
   protected syncVisuals(): void {
     if (this.upgradedTextureKey) {
-      // Lively squash-and-stretch bouncy motion for Horned Moss Slime, heavy breathing for Brute/Beast/Beetle
+      // Multi-frame animations for Barrier 2 Thornweaver Matriarch & Barrier 3 Ruin Golem Guard!
+      if (this.def.id === 'thornweaver_matriarch' && this.scene.textures.exists('boss_thornweaver_idle_1')) {
+        const key = this.attackPoseKey
+          ? this.attackPoseKey
+          : Math.floor(this.animClock * 2.4) % 2 === 0
+            ? 'boss_thornweaver_idle_0'
+            : 'boss_thornweaver_idle_1';
+        if (this.sprite.texture.key !== key && this.scene.textures.exists(key)) {
+          this.sprite.setTexture(key);
+        }
+      } else if (this.def.id === 'hollow_moss_knight' && this.scene.textures.exists('mob_ruin_golem_walk')) {
+        const key = this.attackPoseKey
+          ? this.attackPoseKey
+          : Math.floor(this.animClock * 3.0) % 2 === 0
+            ? 'mob_ruin_golem_idle'
+            : 'mob_ruin_golem_walk';
+        if (this.sprite.texture.key !== key && this.scene.textures.exists(key)) {
+          this.sprite.setTexture(key);
+        }
+      }
+
+      // Lively squash-and-stretch bouncy motion for Horned Moss Slime, heavy breathing for Brute/Beast/Beetle/Golem
       const isSlime = this.def.id === 'moss_slime';
       const freq = isSlime ? 5.6 : 3.8;
       const wave = Math.sin(this.animClock * freq);

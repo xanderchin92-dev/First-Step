@@ -202,17 +202,12 @@ export const VILLAGE_GATHER_NODES: VillageNodePlacement[] = [
 ];
 
 export const VILLAGE_PROPS: VillagePropPlacement[] = [
-  // Market Stalls tucked cleanly onto grassy lawns beside Mirella's & Irin's (leaving all roads & doorways wide open!)
-  { texture: 'prop_stall_potion', x: 598, y: 836, collider: { w: 56, h: 18, offsetY: -6 } },
-  { texture: 'prop_stall_potion', x: 924, y: 786, collider: { w: 56, h: 18, offsetY: -6 } },
-  { texture: 'prop_stall_sanctuary', x: 204, y: 734, collider: { w: 56, h: 18, offsetY: -6 } },
-
   // Weathered barrels, stacked crates, terracotta clay pots & signposts tucked neatly against building corners (off roads!)
   { texture: 'prop_barrels', x: 1094, y: 274, collider: { w: 22, h: 10, offsetY: -4 } },
-  { texture: 'prop_crates', x: 912, y: 266, collider: { w: 24, h: 10, offsetY: -4 } },
+  { texture: 'prop_crates', x: 912, y: 266, collider: { w: 34, h: 14, offsetY: -5 } },
   { texture: 'prop_barrels', x: 848, y: 734, collider: { w: 22, h: 10, offsetY: -4 } },
-  { texture: 'prop_crates', x: 658, y: 734, collider: { w: 24, h: 10, offsetY: -4 } },
-  { texture: 'prop_crates', x: 636, y: 244, collider: { w: 24, h: 10, offsetY: -4 } },
+  { texture: 'prop_crates', x: 658, y: 734, collider: { w: 34, h: 14, offsetY: -5 } },
+  { texture: 'prop_crates', x: 636, y: 244, collider: { w: 34, h: 14, offsetY: -5 } },
   { texture: 'prop_barrels', x: 228, y: 668, collider: { w: 22, h: 10, offsetY: -4 } },
   { texture: 'prop_clay_pots', x: 844, y: 256 },
   { texture: 'prop_clay_pots', x: 836, y: 762 },
@@ -222,10 +217,10 @@ export const VILLAGE_PROPS: VillagePropPlacement[] = [
   { texture: 'prop_signpost', x: 774, y: 418 },
   { texture: 'prop_signpost', x: 546, y: 564 },
 
-  // Fluttering village clotheslines placed in grassy side yards (never blocking walking lanes!)
-  { texture: 'prop_clothesline_0', x: 214, y: 458, animatedClothesline: true, collider: { w: 48, h: 8, offsetY: -4 } },
-  { texture: 'prop_clothesline_0', x: 534, y: 644, animatedClothesline: true, collider: { w: 48, h: 8, offsetY: -4 } },
-  { texture: 'prop_clothesline_0', x: 938, y: 664, animatedClothesline: true, collider: { w: 48, h: 8, offsetY: -4 } },
+  // Fluttering village clotheslines tucked neatly beside house yards (well clear of walkways & Mirella's Shop!)
+  { texture: 'prop_clothesline_0', x: 196, y: 636, animatedClothesline: true, collider: { w: 70, h: 10, offsetY: -3 } },
+  { texture: 'prop_clothesline_0', x: 886, y: 780, animatedClothesline: true, collider: { w: 70, h: 10, offsetY: -3 } },
+  { texture: 'prop_clothesline_0', x: 176, y: 312, animatedClothesline: true, collider: { w: 70, h: 10, offsetY: -3 } },
 
   // Low mossy stone walls tucked strictly along the terrace cliff edge (away from all 3 stairways!)
   { texture: 'prop_stone_wall_h', x: 585, y: 360, collider: { w: 44, h: 8, offsetY: -4 } },
@@ -249,15 +244,15 @@ export const VILLAGE_PROPS: VillagePropPlacement[] = [
   { texture: 'prop_hd_lamppost', x: 452, y: 598, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.38 } },
   { texture: 'prop_hd_lamppost', x: 866, y: 694, pointLight: { dx: -2, dy: -34, scale: 0.85, alpha: 0.38 } },
 
-  // Shoreline reeds & cattails lining the Eastern Woodland Brook & Fishing Pond!
-  { texture: 'prop_reeds', x: 1106, y: 468 },
-  { texture: 'prop_reeds', x: 1168, y: 446 },
-  { texture: 'prop_reeds', x: 1102, y: 604 },
-  { texture: 'prop_reeds', x: 1164, y: 626 },
-  { texture: 'prop_reeds', x: 1134, y: 806 },
-  { texture: 'prop_reeds', x: 1296, y: 676 },
-  { texture: 'prop_reeds', x: 1304, y: 786 },
-  { texture: 'prop_reeds', x: 1218, y: 834 },
+  // Shoreline reeds & cattails strictly in water / along the Eastern Brook & Pond shoreline (never on dry grass!)
+  { texture: 'prop_reeds', x: 1126, y: 430 },
+  { texture: 'prop_reeds', x: 1168, y: 462 },
+  { texture: 'prop_reeds', x: 1120, y: 616 },
+  { texture: 'prop_reeds', x: 1166, y: 646 },
+  { texture: 'prop_reeds', x: 1152, y: 808 },
+  { texture: 'prop_reeds', x: 1296, y: 682 },
+  { texture: 'prop_reeds', x: 1300, y: 786 },
+  { texture: 'prop_reeds', x: 1222, y: 824 },
 
   // Clustered leafy flowering bushes tucked on open grassy borders
   { texture: 'prop_bush_0', x: 454, y: 218 },

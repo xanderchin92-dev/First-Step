@@ -102,11 +102,29 @@ export function buildOrganicVillageTerrain(
   scene: Phaser.Scene,
   collision: CollisionSystem
 ): { waterShimmerGfx: Phaser.GameObjects.Graphics } {
-  const key = 'village_hd2d_terrain_v3';
+  const key = 'village_hd2d_terrain_v4';
   const tw = VILLAGE_WIDTH / 2; // 704 crisp 16-bit texels
   const th = VILLAGE_HEIGHT / 2; // 512 crisp 16-bit texels
 
+  // Read HD-2D deep water & sunlight shimmer tile pixel buffers from loaded Phaser textures
+  const sampleTexturePixels = (texKey: string): { w: number; h: number; data: Uint8ClampedArray } | null => {
+    if (!scene.textures.exists(texKey)) return null;
+    const src = scene.textures.get(texKey).getSourceImage() as HTMLImageElement | HTMLCanvasElement | undefined;
+    if (!src) return null;
+    const w = src.width || 64;
+    const h = src.height || 64;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cx = c.getContext('2d');
+    if (!cx) return null;
+    cx.drawImage(src, 0, 0, w, h);
+    return { w, h, data: cx.getImageData(0, 0, w, h).data };
+  };
+
   if (!scene.textures.exists(key)) {
+    const deepWaterPx = sampleTexturePixels('river_water_deep');
+    const shimmerWaterPx = sampleTexturePixels('river_water_shimmer');
     const canvas = document.createElement('canvas');
     canvas.width = tw;
     canvas.height = th;
@@ -349,47 +367,72 @@ export function buildOrganicVillageTerrain(
           }
         }
 
-        // 4. Eastern Sparkling Woodland Brook & Organic Fishing Pond
+        // 4. Eastern HD-2D Layered Teal Woodland Brook & Organic Mossy-Bank Fishing Pond
         const brookX = getBrookCenterX(wy);
-        const brookHalfW = 24 + smoothNoise(0, wy, 48, 303) * 10;
+        const brookHalfW = 28 + smoothNoise(0, wy, 48, 303) * 8;
         const dBrook = Math.abs(wx - brookX) - brookHalfW;
         const inPond = isInsideOrganicPond(wx, wy);
-        const inBrook = wy > 80 && wy < 760 && dBrook < 0;
-        const nearShore =
-          (!inPond && !inBrook) &&
-          ((wy > 74 && wy < 770 && dBrook < 9) ||
-            (Math.hypot((wx - 1218) / 118, (wy - 742) / 106) < 1.04));
+        const inBrook = wy > 74 && wy < 765 && dBrook < 0;
+        const bankDist = inPond || inBrook
+          ? 0
+          : Math.min(
+              wy > 68 && wy < 775 ? Math.max(0, dBrook) : 999,
+              Math.max(0, (Math.hypot((wx - 1218) / 116, (wy - 742) / 104) - 1.0) * 110)
+            );
 
         if (inPond || inBrook) {
-          // Crystal sunlit turquoise woodland water with deeper center
           const edgeDist = inPond
-            ? 1 - Math.hypot((wx - 1218) / 108, (wy - 742) / 96)
+            ? Math.max(0, 1 - Math.hypot((wx - 1218) / 108, (wy - 742) / 96))
             : Math.min(1, -dBrook / brookHalfW);
-          const waterWave = smoothNoise(wx, wy, 18, 888);
-          if (edgeDist < 0.16) {
-            // Shallow sunlit foam/pebble edge
-            r = 104;
-            g = 196;
-            b = 204;
-          } else if (edgeDist < 0.45) {
-            r = 52;
-            g = 152;
-            b = 178;
+          const waterWave = smoothNoise(wx, wy, 20, 888);
+
+          // Sample rich HD-2D deep layered teal & shimmering sunlight water tiles directly!
+          const useShimmer = shimmerWaterPx && (waterWave > 0.56 || (inPond && edgeDist > 0.35 && waterWave > 0.44));
+          const srcTile = useShimmer ? shimmerWaterPx : deepWaterPx;
+          if (srcTile) {
+            const tx = ((x % srcTile.w) + srcTile.w) % srcTile.w;
+            const ty = ((y % srcTile.h) + srcTile.h) % srcTile.h;
+            const pi = (ty * srcTile.w + tx) * 4;
+            r = srcTile.data[pi];
+            g = srcTile.data[pi + 1];
+            b = srcTile.data[pi + 2];
           } else {
-            r = 36;
-            g = 122;
-            b = 156;
+            r = 26;
+            g = 94;
+            b = 122;
           }
-          if (waterWave > 0.72) {
-            r += 24;
-            g += 28;
-            b += 24;
+
+          // Soft organic white-aqua shoreline foam hugging mossy riverbanks & pond curve!
+          const foamWobble = (smoothNoise(wx, wy, 14, 419) - 0.5) * 0.08;
+          if (edgeDist + foamWobble < 0.14) {
+            const foamK = Math.max(0, Math.min(1, 1 - (edgeDist + foamWobble) / 0.14));
+            const isBrightCrest = foamK > 0.58 || speckle > 0.72;
+            const fr = isBrightCrest ? 216 : 126;
+            const fg = isBrightCrest ? 245 : 206;
+            const fb = isBrightCrest ? 250 : 220;
+            r = Math.round(r * (1 - foamK * 0.85) + fr * (foamK * 0.85));
+            g = Math.round(g * (1 - foamK * 0.85) + fg * (foamK * 0.85));
+            b = Math.round(b * (1 - foamK * 0.85) + fb * (foamK * 0.85));
           }
-        } else if (nearShore) {
-          // Soft pebbled sandy woodland riverbank
-          r = 172 + (speckle > 0.6 ? 18 : 0);
-          g = 154 + (speckle > 0.6 ? 16 : 0);
-          b = 120 + (speckle > 0.6 ? 10 : 0);
+        } else if (bankDist < 12) {
+          // Organic mossy stone & earthy riverbank lip blending seamlessly into village grass (NO flat tan strip!)
+          const bankN = smoothNoise(wx, wy, 14, 641);
+          if (bankDist < 4.5) {
+            // Damp earthy-stone water edge rim
+            r = bankN > 0.52 ? 128 : 96;
+            g = bankN > 0.52 ? 96 : 74;
+            b = bankN > 0.52 ? 68 : 54;
+            if (speckle > 0.76) { r += 20; g += 18; b += 14; }
+          } else {
+            // Lush mossy grassy overhanging bank transitioning cleanly into meadow green
+            const blend = (bankDist - 4.5) / 7.5;
+            const mr = bankN > 0.5 ? 74 : 58;
+            const mg = bankN > 0.5 ? 132 : 112;
+            const mb = bankN > 0.5 ? 60 : 54;
+            r = Math.round(mr * (1 - blend) + r * blend);
+            g = Math.round(mg * (1 - blend) + g * blend);
+            b = Math.round(mb * (1 - blend) + b * blend);
+          }
         }
 
         setPx(x, y, Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, b)));
@@ -412,22 +455,22 @@ export function buildOrganicVillageTerrain(
     stairs.setDepth(-50);
   }
 
-  // Add cliff retaining wall colliders (leaving wide smooth stair openings!)
+  // Add cliff retaining wall colliders + staircase side-railings (prevents clipping across the cliff face!)
   const cliffIntervals: Array<[number, number]> = [
-    [0, TERRACE_STAIRS[0].x - TERRACE_STAIRS[0].width * 0.48],
+    [0, TERRACE_STAIRS[0].x - TERRACE_STAIRS[0].width * 0.44],
     [
-      TERRACE_STAIRS[0].x + TERRACE_STAIRS[0].width * 0.48,
-      TERRACE_STAIRS[1].x - TERRACE_STAIRS[1].width * 0.48,
+      TERRACE_STAIRS[0].x + TERRACE_STAIRS[0].width * 0.44,
+      TERRACE_STAIRS[1].x - TERRACE_STAIRS[1].width * 0.44,
     ],
     [
-      TERRACE_STAIRS[1].x + TERRACE_STAIRS[1].width * 0.48,
-      TERRACE_STAIRS[2].x - TERRACE_STAIRS[2].width * 0.48,
+      TERRACE_STAIRS[1].x + TERRACE_STAIRS[1].width * 0.44,
+      TERRACE_STAIRS[2].x - TERRACE_STAIRS[2].width * 0.44,
     ],
-    [TERRACE_STAIRS[2].x + TERRACE_STAIRS[2].width * 0.48, 1110],
+    [TERRACE_STAIRS[2].x + TERRACE_STAIRS[2].width * 0.44, 1110],
   ];
   for (const [x0, x1] of cliffIntervals) {
     if (x1 > x0 + 6) {
-      collision.addSolid(x0, TERRACE_CLIFF_Y - 10, x1 - x0, 26);
+      collision.addSolid(x0, TERRACE_CLIFF_Y - 12, x1 - x0, 36);
     }
   }
 
@@ -440,28 +483,37 @@ export function buildOrganicVillageTerrain(
   // Organic pond center collider
   collision.addSolid(1152, 668, 170, 152);
 
-  // Place Wooden Bridges with Rope Railings (upgraded world_rope_bridge asset!) & Old Finn's Pier
+  // Place STRAIGHT HORIZONTAL Rope-Railed Wooden Bridges squarely across the vertical brook!
   const hasRopeBridge = scene.textures.exists('world_rope_bridge');
   for (const br of [BROOK_BRIDGE, BROOK_GATE_BRIDGE]) {
-    const bShadow = scene.add.image(br.x - 6, br.y + 12, 'shadow_angled_soft');
-    bShadow.setScale(1.65, 0.95);
+    const cx = Math.round(getBrookCenterX(br.y));
+    const bShadow = scene.add.image(cx, br.y + 14, 'shadow_angled_soft');
+    bShadow.setScale(1.6, 0.85);
+    bShadow.setAlpha(0.7);
     bShadow.setDepth(-24);
 
-    const bridge = scene.add.image(br.x, br.y, hasRopeBridge ? 'world_rope_bridge' : 'prop_bridge');
-    bridge.setOrigin(0.5, 0.55);
-    bridge.setScale(hasRopeBridge ? 0.92 : 1);
+    const bridge = scene.add.image(cx, br.y, hasRopeBridge ? 'world_rope_bridge' : 'prop_bridge');
+    bridge.setOrigin(0.5, 0.56);
+    bridge.setScale(hasRopeBridge ? 0.96 : 1);
     bridge.setDepth(-20);
   }
 
-  const pier = scene.add.image(1152, 720, 'prop_pier');
-  pier.setOrigin(0.5, 0.5);
+  const hasFinnDock = scene.textures.exists('finn_dock');
+  const pier = scene.add.image(1144, 724, hasFinnDock ? 'finn_dock' : 'prop_pier');
+  pier.setOrigin(0.5, 0.55);
+  if (hasFinnDock) pier.setScale(0.95);
   pier.setDepth(-15);
 
-  // Stepping stones in front of every building doorway
+  // Stepping stones tucked neatly ahead of building doorways
+  const hasHdSteps = scene.textures.exists('world_tile_stepping_stones');
   for (const b of VILLAGE_BUILDINGS) {
-    scene.add
-      .image(b.x, b.y + b.steppingStonesOffsetY, 'prop_stepping_stones')
-      .setDepth(-40);
+    const st = scene.add.image(
+      b.x,
+      b.y + b.steppingStonesOffsetY + (hasHdSteps ? 14 : 0),
+      hasHdSteps ? 'world_tile_stepping_stones' : 'prop_stepping_stones'
+    );
+    if (hasHdSteps) st.setScale(0.75);
+    st.setDepth(-40);
   }
 
   // Animated water shimmer graphics layer (updated smoothly in VillageScene)
@@ -473,61 +525,16 @@ export function buildOrganicVillageTerrain(
 
 export function updateWaterShimmer(gfx: Phaser.GameObjects.Graphics, timeMs: number): void {
   gfx.clear();
-  const phase = timeMs * 0.0026;
+  const phase = timeMs * 0.0024;
 
-  // Animated white foam ripples around wooden bridge supports & pilings!
+  // Subtle curved white foam arcs beneath the straight wooden bridge pilings & Old Finn's pier
   for (const br of [BROOK_BRIDGE, BROOK_GATE_BRIDGE]) {
-    const foamPulse = Math.sin(phase * 1.8) * 2;
-    gfx.fillStyle(0xe8fdff, 0.72);
-    gfx.fillRect(Math.round(br.x - 24), Math.round(br.y + 24 + foamPulse), 16, 2);
-    gfx.fillRect(Math.round(br.x + 8), Math.round(br.y + 26 - foamPulse), 14, 2);
-    gfx.fillStyle(0xb8f4ff, 0.5);
-    gfx.fillRect(Math.round(br.x - 18), Math.round(br.y + 30 + foamPulse), 24, 2);
+    const cx = Math.round(getBrookCenterX(br.y));
+    const pulse = Math.sin(phase * 1.6) * 1.5;
+    gfx.lineStyle(1.4, 0xdcfaff, 0.55);
+    gfx.strokeEllipse(cx - 22, br.y + 24 + pulse, 16, 5);
+    gfx.strokeEllipse(cx + 22, br.y + 24 - pulse, 16, 5);
   }
-
-  // Sparkling sunlit stream ripples & bank foam along the woodland brook
-  for (let i = 0; i < 16; i++) {
-    const wy = 108 + ((i * 42 + timeMs * 0.03) % 536);
-    if (Math.abs(wy - BROOK_BRIDGE.y) < 28 || Math.abs(wy - BROOK_GATE_BRIDGE.y) < 28) continue;
-    const center = getBrookCenterX(wy);
-    const bx = center + Math.sin(phase + i * 1.3) * 8;
-    gfx.fillStyle(0xd9fcff, 0.68);
-    gfx.fillRect(Math.round(bx - 5), Math.round(wy), 10, 2);
-    // Shoreline foam edge ticks
-    if (i % 2 === 0) {
-      gfx.fillStyle(0xffffff, 0.42);
-      gfx.fillRect(Math.round(center - 22), Math.round(wy + 4), 4, 1);
-      gfx.fillRect(Math.round(center + 18), Math.round(wy + 2), 4, 1);
-    }
-  }
-
-  // Shimmering highlights on the Eastern Pond + pier foam
-  gfx.fillStyle(0xe8fdff, 0.62);
-  gfx.fillRect(1148, Math.round(736 + Math.sin(phase * 2) * 1.5), 26, 2);
-  for (let i = 0; i < 11; i++) {
-    const px = 1164 + ((i * 29) % 112) + Math.sin(phase + i) * 5;
-    const py = 678 + ((i * 21) % 120);
-    if (isInsideOrganicPond(px, py)) {
-      gfx.fillStyle(0xd9fcff, 0.56 + Math.sin(phase * 2 + i) * 0.22);
-      gfx.fillRect(Math.round(px), Math.round(py), 9, 2);
-    }
-  }
-
-  // Floating blooming pixel-art lily pads
-  const lilies: Array<[number, number]> = [
-    [1194, 702],
-    [1246, 728],
-    [1212, 782],
-    [1262, 770],
-    [1228, 692],
-  ];
-  for (const [lx, ly] of lilies) {
-    const bob = Math.sin(phase + lx) * 0.8;
-    gfx.fillStyle(0x1f663c, 0.92);
-    gfx.fillCircle(lx, ly + bob, 6.5);
-    gfx.fillStyle(0x52b85e, 0.92);
-    gfx.fillCircle(lx + 1, ly - 1 + bob, 4.5);
-    gfx.fillStyle(0xffcce3, 0.95);
-    gfx.fillRect(lx, Math.round(ly - 2 + bob), 3, 2);
-  }
+  gfx.lineStyle(1.3, 0xdcfaff, 0.52);
+  gfx.strokeEllipse(1152, 744 + Math.sin(phase * 1.8) * 1.2, 22, 6);
 }

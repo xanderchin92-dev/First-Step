@@ -72,18 +72,27 @@ export class SkillExecutor {
     const stats = gameStore.getStats();
     const rankMult = getSkillRankMultiplier(rank);
     const riposteMult = ctx.combat.consumeRiposteMultiplier();
+    const spellbladeMult = ctx.combat.consumeSpellbladeEmpowerMultiplier();
     const dmgScale =
-      stats.att * rankMult * riposteMult * (isCombo ? def.comboMultiplier : def.baseMultiplier);
+      stats.att *
+      rankMult *
+      riposteMult *
+      spellbladeMult *
+      stats.skillDamageMult *
+      (isCombo ? def.comboMultiplier : def.baseMultiplier);
 
+    const effectiveCd = Number((def.cooldown * stats.skillCooldownMult).toFixed(2));
     if (isCombo) {
       this.comboTimers[slot] = 0;
       this.comboSkillIds[slot] = null;
+      this.cooldowns[slot] = Math.max(this.cooldowns[slot], Number((effectiveCd * 0.45).toFixed(2)));
+      this.maxCooldowns[slot] = effectiveCd;
       eventBus.emit('audio:play', 'combo');
       const pos = ctx.getPlayerPos();
       ctx.vfx.spawnFloatingText(pos.x, pos.y - 24, def.comboName.toUpperCase() + '!', '#ffe46b', 11);
     } else {
-      this.cooldowns[slot] = def.cooldown;
-      this.maxCooldowns[slot] = def.cooldown;
+      this.cooldowns[slot] = effectiveCd;
+      this.maxCooldowns[slot] = effectiveCd;
       eventBus.emit('audio:play', 'skill');
       if (rank >= 3) {
         this.comboTimers[slot] = 3.2;
@@ -112,7 +121,14 @@ export class SkillExecutor {
       const dist = Math.hypot(dx, dy);
       if (dist <= radius + t.radius) {
         const isCrit = Math.random() < stats.critChance + (opts?.critBonus ?? 0);
-        const dmg = Math.max(1, Math.round(baseDmg * (0.94 + Math.random() * 0.14) * (isCrit ? 1.65 : 1)));
+        const execMult =
+          !t.isDummy && stats.executionerBonus > 0 && t.hp / Math.max(1, t.maxHp) <= 0.35
+            ? 1 + stats.executionerBonus
+            : 1;
+        const dmg = Math.max(
+          1,
+          Math.round(baseDmg * execMult * (0.94 + Math.random() * 0.14) * (isCrit ? stats.critDamageMult : 1))
+        );
         const nx = dist > 0.1 ? dx / dist : 0;
         const ny = dist > 0.1 ? dy / dist : 0;
         const kb = opts?.knockback ?? 14;

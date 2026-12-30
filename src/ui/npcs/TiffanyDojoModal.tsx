@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Award, Flame, Heart, Shield, Sparkles, Star, Swords, Wind, X, Zap } from 'lucide-react';
 import { AP_GAINS } from '../../data/stats';
-import { TALENTS } from '../../data/talents';
 import {
   getSkillApRequirements,
   meetsSkillApRequirements,
@@ -9,6 +8,7 @@ import {
 } from '../../data/skills';
 import { StatKey } from '../../data/types';
 import { gameStore } from '../../state/GameStore';
+import { SoulTreePanel } from '../SoulTreePanel';
 
 /**
  * Reworked Tiffany's Training Dojo UI:
@@ -110,7 +110,7 @@ export const TiffanyDojoModal: React.FC = () => {
                   TP: {save.tp ?? 0}
                 </span>
                 <span className="hidden md:inline font-ui text-[11px] text-parchment-200/85">
-                  Master Techniques &amp; Hero Talents to Lv.3!
+                  +2 AP, +1 TP &amp; +1 SP every Level Up!
                 </span>
               </div>
             </div>
@@ -148,7 +148,7 @@ export const TiffanyDojoModal: React.FC = () => {
               }`}
             >
               <Award className="w-3.5 h-3.5" />
-              Talents ({save.tp ?? 0} TP)
+              Soul Tree ({save.tp ?? 0} TP)
             </button>
             <button
               onClick={() => setTab('stats')}
@@ -189,124 +189,7 @@ export const TiffanyDojoModal: React.FC = () => {
         {/* Scrollable Content Body */}
         <div className="flex-1 min-h-0 overflow-y-auto rpg-scroll p-3 sm:p-4">
           {tab === 'talents' ? (
-            <div className="space-y-3 pb-2">
-              <div className="rounded-xl bg-[#16110d]/92 border border-purple-400/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="font-ui text-xs text-parchment-200/90">
-                  Earn <b className="text-purple-300">+1 Talent Point (TP)</b> every Level Up. Reach{' '}
-                  <b className="text-sun-300">Lv.3</b> in any Talent branch to unlock its signature{' '}
-                  <b className="text-emerald-300">Mastery Passive</b>!
-                </div>
-                <span className="px-2.5 py-1 rounded-md bg-purple-500/20 border border-purple-400/60 font-pixel text-[9px] text-purple-200">
-                  Available TP: {save.tp ?? 0}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {TALENTS.map((talent) => {
-                  const rank = save.talentRanks?.[talent.id] ?? 0;
-                  const maxed = rank >= talent.maxRank;
-                  const canUpgrade = !maxed && (save.tp ?? 0) >= 1;
-                  return (
-                    <div
-                      key={talent.id}
-                      className={`rounded-xl border-2 p-3.5 flex flex-col justify-between gap-2.5 transition ${
-                        maxed
-                          ? 'bg-[#201912]/95 border-sun-400/80 shadow-[0_0_16px_rgba(255,212,96,0.16)]'
-                          : rank > 0
-                            ? 'bg-[#1b1510]/95 border-purple-400/55'
-                            : 'bg-[#15110e]/92 border-[#c99d56]/35'
-                      }`}
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div
-                              className="font-ui text-sm font-extrabold"
-                              style={{ color: talent.accentHex }}
-                            >
-                              {talent.name}
-                            </div>
-                            <div className="font-pixel text-[8px] uppercase text-parchment-300/70">
-                              {talent.subtitle}
-                            </div>
-                          </div>
-                          <span className="px-2 py-0.5 rounded bg-black/50 border border-[#c99d56]/40 font-pixel text-[9px] text-parchment-100">
-                            Lv.{rank}/{talent.maxRank}
-                          </span>
-                        </div>
-
-                        {/* 3-Node Visual Talent Tree Progression Track */}
-                        <div className="flex items-center gap-1.5">
-                          {[1, 2, 3].map((node) => {
-                            const unlocked = rank >= node;
-                            const isMastery = node === 3;
-                            return (
-                              <React.Fragment key={node}>
-                                <div
-                                  className={`flex-1 py-1 rounded-md text-center font-pixel text-[8px] border transition ${
-                                    unlocked
-                                      ? isMastery
-                                        ? 'bg-amber-500/30 border-sun-300 text-sun-200'
-                                        : 'bg-emerald-600/30 border-emerald-300 text-emerald-100'
-                                      : 'bg-black/45 border-[#c99d56]/25 text-parchment-300/45'
-                                  }`}
-                                >
-                                  {isMastery ? '★ Lv.3' : `Lv.${node}`}
-                                </div>
-                                {node < 3 && (
-                                  <div
-                                    className={`w-3 h-0.5 ${
-                                      rank > node ? 'bg-emerald-400' : 'bg-[#c99d56]/25'
-                                    }`}
-                                  />
-                                )}
-                              </React.Fragment>
-                            );
-                          })}
-                        </div>
-
-                        <p className="font-ui text-xs text-parchment-200/90 leading-snug">
-                          {talent.perLevelBonus}
-                        </p>
-
-                        {/* Lv.3 Mastery Unlock Box */}
-                        <div
-                          className={`rounded-lg px-2.5 py-2 border text-[11px] font-ui flex items-start gap-1.5 ${
-                            maxed
-                              ? 'bg-amber-500/18 border-sun-400/75 text-amber-100'
-                              : 'bg-black/38 border-[#c99d56]/25 text-amber-200/80'
-                          }`}
-                        >
-                          <Sparkles className="w-3.5 h-3.5 text-sun-300 shrink-0 mt-0.5" />
-                          <span>
-                            <b className="text-sun-300">Lv.3 {talent.masteryName}:</b>{' '}
-                            {talent.masteryDescription}
-                          </span>
-                        </div>
-                      </div>
-
-                      <button
-                        disabled={!canUpgrade}
-                        onClick={() => gameStore.upgradeTalent(talent.id)}
-                        className={`rpg-btn w-full py-2 rounded-lg font-pixel text-[10px] ${
-                          maxed
-                            ? 'text-sun-300'
-                            : canUpgrade
-                              ? 'rpg-btn-emerald text-white'
-                              : 'text-parchment-300'
-                        }`}
-                      >
-                        {maxed
-                          ? `MASTERED ★ (${talent.masteryName.toUpperCase()})`
-                          : rank === 2
-                            ? `Unlock Lv.3 ${talent.masteryName} (1 TP)`
-                            : `Upgrade to Lv.${rank + 1} (1 TP)`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <SoulTreePanel />
           ) : tab === 'stats' ? (
             <div className="space-y-4 pb-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

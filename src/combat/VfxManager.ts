@@ -376,7 +376,7 @@ export class VfxManager {
       strokeThickness: 3,
     });
     label.setOrigin(0.5);
-    label.setDepth(y + 400);
+    label.setDepth(7200);
 
     this.scene.tweens.add({
       targets: label,

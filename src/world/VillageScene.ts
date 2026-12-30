@@ -134,11 +134,19 @@ export class VillageScene extends Phaser.Scene {
       bShadow.setDepth(-32);
 
       // Anchor sprite cleanly at its ground-contact baseline Y for strict Y-sorting
-      // Characters with y < b.y walk behind rooftops; characters with y > b.y walk in front!
-      if (this.textures.exists(b.textureKey)) {
-        const img = this.add.image(b.x, b.y, b.textureKey);
+      // Upgrade Town Hall, Blacksmith, and Potion Shop to Sea of Stars HD sprites when available
+      const hdBuildingMap: Record<string, { key: string; scaleMult: number }> = {
+        building_town_hall: { key: 'building_town_hall_hd', scaleMult: 0.94 },
+        building_blacksmith: { key: 'building_blacksmith_hd', scaleMult: 0.92 },
+        building_potion_shop: { key: 'building_cottage_hd', scaleMult: 0.92 },
+      };
+      const hd = hdBuildingMap[b.textureKey];
+      const useKey = hd && this.textures.exists(hd.key) ? hd.key : b.textureKey;
+      const useScale = hd && this.textures.exists(hd.key) ? b.scale * hd.scaleMult : b.scale;
+      if (this.textures.exists(useKey)) {
+        const img = this.add.image(b.x, b.y, useKey);
         img.setOrigin(0.5, 0.94);
-        img.setScale(b.scale);
+        img.setScale(useScale);
         img.setDepth(b.y);
       }
 
@@ -252,10 +260,18 @@ export class VillageScene extends Phaser.Scene {
       onInteract: () => gameStore.openModal('dungeon_select'),
     });
 
-    // Sparring Dummy on the Upper Dojo Terrace
-    this.dummySprite = this.add.image(VILLAGE_DUMMY.x, VILLAGE_DUMMY.y, 'prop_dummy');
-    this.dummySprite.setOrigin(0.5, 0.86);
+    // Sparring Dummy on the Upper Dojo Terrace (upgraded HD pixel art + clean soft borderless drop shadow!)
+    const dummyShadow = this.add.image(VILLAGE_DUMMY.x - 3, VILLAGE_DUMMY.y + 2, 'shadow_angled_soft');
+    dummyShadow.setScale(0.46, 0.34);
+    dummyShadow.setAlpha(0.75);
+    dummyShadow.setDepth(VILLAGE_DUMMY.y - 10);
+
+    const dummyTex = this.textures.exists('world_dummy') ? 'world_dummy' : 'prop_dummy';
+    this.dummySprite = this.add.image(VILLAGE_DUMMY.x, VILLAGE_DUMMY.y, dummyTex);
+    this.dummySprite.setOrigin(0.5, 0.88);
+    if (dummyTex === 'world_dummy') this.dummySprite.setScale(0.95);
     this.dummySprite.setDepth(VILLAGE_DUMMY.y);
+    this.collision.addSolid(VILLAGE_DUMMY.x - 9, VILLAGE_DUMMY.y - 8, 18, 10);
     this.dummyTarget = {
       id: 'training_dummy',
       x: VILLAGE_DUMMY.x,
@@ -273,12 +289,16 @@ export class VillageScene extends Phaser.Scene {
           isCrit ? '#ffe45e' : '#ffffff',
           isCrit ? 14 : 11
         );
+        // Reset angle cleanly before starting wobble so rapid multi-hits never leave the dummy stuck tilted!
+        this.tweens.killTweensOf(this.dummySprite);
+        this.dummySprite.setAngle(0);
         this.tweens.add({
           targets: this.dummySprite,
           angle: 14,
           duration: 60,
           yoyo: true,
           ease: 'Sine.easeInOut',
+          onComplete: () => this.dummySprite.setAngle(0),
         });
       },
     };
@@ -325,12 +345,21 @@ export class VillageScene extends Phaser.Scene {
       this.add.image(gx, gy, 'prop_grass_tuft').setDepth(-39);
     }
 
-    // Layered storytelling props mapped to upgraded Sea of Stars assets (flowering bushes, stone walls, warm lanterns, barrels, urns)
+    // Layered storytelling props mapped to upgraded Sea of Stars assets
     const upgradePropTexture = (
       tex: string
     ): { key: string; scale: number; shadowScale?: [number, number]; originY: number } => {
-      if ((tex === 'prop_bush_0' || tex === 'prop_bush_1') && this.textures.exists('world_flower_bush')) {
-        return { key: 'world_flower_bush', scale: 0.78, shadowScale: [0.68, 0.48], originY: 0.88 };
+      if (tex === 'prop_bush_0' && this.textures.exists('world_flower_bush')) {
+        return { key: 'world_flower_bush', scale: 0.82, shadowScale: [0.68, 0.48], originY: 0.88 };
+      }
+      if (tex === 'prop_bush_1' && this.textures.exists('world_flower_bush_2')) {
+        return { key: 'world_flower_bush_2', scale: 0.82, shadowScale: [0.68, 0.48], originY: 0.88 };
+      }
+      if (tex === 'prop_reeds' && this.textures.exists('world_reeds')) {
+        return { key: 'world_reeds', scale: 0.72, originY: 0.9 };
+      }
+      if (tex === 'prop_signpost' && this.textures.exists('world_signpost')) {
+        return { key: 'world_signpost', scale: 0.92, shadowScale: [0.42, 0.28], originY: 0.92 };
       }
       if (tex === 'prop_stone_wall_h' && this.textures.exists('world_stone_wall')) {
         return { key: 'world_stone_wall', scale: 0.74, shadowScale: [1.05, 0.55], originY: 0.86 };
@@ -341,8 +370,17 @@ export class VillageScene extends Phaser.Scene {
       if (tex === 'prop_barrels' && this.textures.exists('world_obj_barrel')) {
         return { key: 'world_obj_barrel', scale: 0.88, shadowScale: [0.48, 0.34], originY: 0.9 };
       }
+      if (tex === 'prop_crates' && this.textures.exists('world_obj_crates')) {
+        return { key: 'world_obj_crates', scale: 0.9, shadowScale: [0.68, 0.42], originY: 0.9 };
+      }
       if (tex === 'prop_clay_pots' && this.textures.exists('world_obj_urn')) {
         return { key: 'world_obj_urn', scale: 0.86, shadowScale: [0.42, 0.32], originY: 0.9 };
+      }
+      if (tex === 'prop_clothesline_0' || tex === 'prop_clothesline_1') {
+        if (this.textures.exists('world_clothesline')) {
+          return { key: 'world_clothesline', scale: 1, shadowScale: [0.85, 0.32], originY: 0.9 };
+        }
+        return { key: tex, scale: 1, originY: 0.886 };
       }
       return { key: tex, scale: 1, originY: 0.9 };
     };
@@ -383,6 +421,122 @@ export class VillageScene extends Phaser.Scene {
           0.07,
           0.006
         );
+      }
+    }
+
+    // Blacksmith anvil placed cleanly on dry ground right beside Garrick's Blacksmith Forge (never in the river!)
+    if (this.textures.exists('world_anvil')) {
+      const anvilSh = this.add.image(968, 316, 'shadow_angled_soft');
+      anvilSh.setScale(0.45, 0.3);
+      anvilSh.setDepth(306);
+      const anvil = this.add.image(970, 314, 'world_anvil');
+      anvil.setOrigin(0.5, 0.9);
+      anvil.setScale(0.84);
+      anvil.setDepth(314);
+      this.collision.addSolid(958, 304, 24, 14);
+    }
+
+    // Old Finn's Eastern Pond Dock Props: neatly arranged on dry ground beside dock without overlapping campfire or water
+    if (this.textures.exists('finn_tacklebox')) {
+      const tb = this.add.image(1086, 718, 'finn_tacklebox');
+      tb.setOrigin(0.5, 0.9);
+      tb.setScale(0.82);
+      tb.setDepth(718);
+    }
+    if (this.textures.exists('finn_bucket')) {
+      const bk = this.add.image(1096, 742, 'finn_bucket');
+      bk.setOrigin(0.5, 0.9);
+      bk.setScale(0.84);
+      bk.setDepth(742);
+    }
+    if (this.textures.exists('finn_net')) {
+      const nt = this.add.image(1078, 698, 'finn_net');
+      nt.setOrigin(0.5, 0.9);
+      nt.setScale(0.82);
+      nt.setDepth(698);
+    }
+    // Campfire & fish drying rack cleanly on dry grassy ground to the left/south of Old Finn's dock
+    if (this.textures.exists('world_campfire_rack')) {
+      const rackSh = this.add.image(1038, 780, 'shadow_angled_soft');
+      rackSh.setScale(0.68, 0.42);
+      rackSh.setDepth(768);
+      const rack = this.add.image(1042, 778, 'world_campfire_rack');
+      rack.setOrigin(0.5, 0.9);
+      rack.setScale(0.92);
+      rack.setDepth(778);
+      this.collision.addSolid(1022, 764, 40, 18);
+      this.lighting.addWarmPointLight(1042, 760, 0.85, 0.45, 0.12, 0.01);
+    }
+
+    // HD-2D Aquatic Details inside the Pond & Brook ONLY: lotus lily pads, mossy water rocks & animated water sparkles
+    const lilySpots: Array<[string, number, number, number]> = [
+      ['river_lily_1', 1204, 700, 0.85],
+      ['river_lily_2', 1258, 738, 0.82],
+      ['river_lily_3', 1218, 786, 0.84],
+      ['river_lily_1', 1272, 772, 0.72],
+    ];
+    for (const [key, lx, ly, sc] of lilySpots) {
+      if (this.textures.exists(key)) {
+        const pad = this.add.image(lx, ly, key);
+        pad.setScale(sc);
+        pad.setDepth(-26);
+      }
+    }
+    const rockSpots: Array<[string, number, number, number]> = [
+      ['river_rock_1', 1144, 382, 0.78],
+      ['river_rock_2', 1268, 692, 0.8],
+      ['river_rock_1', 1178, 788, 0.74],
+    ];
+    for (const [key, rx, ry, sc] of rockSpots) {
+      if (this.textures.exists(key)) {
+        const rk = this.add.image(rx, ry, key);
+        rk.setScale(sc);
+        rk.setDepth(-25);
+      }
+    }
+    // Subtle animated white water ripples & sunlight sparkles from the HD-2D River Sheet
+    if (this.textures.exists('river_ripple_ring')) {
+      for (const [rx, ry, delay] of [
+        [1146, 488, 0],
+        [1234, 730, 600],
+        [1198, 756, 1200],
+      ]) {
+        const rip = this.add.image(rx, ry, 'river_ripple_ring');
+        rip.setScale(0.58);
+        rip.setAlpha(0.55);
+        rip.setDepth(-27);
+        this.tweens.add({
+          targets: rip,
+          scale: 0.92,
+          alpha: 0.08,
+          duration: 2400,
+          delay,
+          repeat: -1,
+          ease: 'Sine.easeOut',
+        });
+      }
+    }
+    if (this.textures.exists('river_sparkle')) {
+      for (const [sx, sy, delay] of [
+        [1142, 344, 200],
+        [1138, 594, 700],
+        [1236, 712, 1100],
+        [1246, 764, 400],
+      ]) {
+        const sp = this.add.image(sx, sy, 'river_sparkle');
+        sp.setScale(0.65);
+        sp.setAlpha(0.3);
+        sp.setBlendMode(Phaser.BlendModes.ADD);
+        sp.setDepth(-24);
+        this.tweens.add({
+          targets: sp,
+          alpha: 0.85,
+          duration: 1400,
+          delay,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
       }
     }
   }
@@ -438,7 +592,9 @@ export class VillageScene extends Phaser.Scene {
     trees.push(...groves);
 
     const hasOak = this.textures.exists('world_oak_tree');
+    const hasWillow = this.textures.exists('world_willow_tree');
     const hasPine = this.textures.exists('world_pine_tree');
+    const hasCypress = this.textures.exists('world_cypress_tree');
     for (const [tx, ty, kind] of trees) {
       // Keep both wooden bridge crossings & brook clear
       if (
@@ -447,26 +603,31 @@ export class VillageScene extends Phaser.Scene {
       ) {
         continue;
       }
+      // Showcase lush Weeping Willows near the Eastern Brook & Pond + select groves!
+      const isWillowSpot = kind === 'oak' && hasWillow && (tx > 940 || (tx < 200 && ty > 500));
       const useOak = kind === 'oak';
-      const tex = useOak
-        ? hasOak
-          ? 'world_oak_tree'
-          : 'prop_hd_oak'
-        : hasPine
-          ? 'world_pine_tree'
-          : kind === 'cypress'
-            ? 'prop_hd_cypress'
-            : 'prop_hd_pine';
+      const tex = isWillowSpot
+        ? 'world_willow_tree'
+        : useOak
+          ? hasOak
+            ? 'world_oak_tree'
+            : 'prop_hd_oak'
+          : kind === 'cypress' && hasCypress
+            ? 'world_cypress_tree'
+            : hasPine
+              ? 'world_pine_tree'
+              : kind === 'cypress'
+                ? 'prop_hd_cypress'
+                : 'prop_hd_pine';
 
-      // Soft borderless angled drop shadow rgba(15, 22, 38, 0.45) skewed slightly down-left
       const tShadow = this.add.image(tx - 8, ty + 2, 'shadow_angled_soft');
       tShadow.setScale(useOak ? 1.52 : 0.86, useOak ? 1.05 : 0.68);
       tShadow.setDepth(ty - 14);
 
       const tree = this.add.image(tx, ty, tex);
       tree.setOrigin(0.5, 0.91);
-      tree.setScale(useOak ? 0.98 : 0.96);
-      tree.setDepth(ty); // Strict Y-sorting so Raseo walks behind canopy & in front of trunk!
+      tree.setScale(isWillowSpot ? 0.96 : useOak ? 0.98 : 0.94);
+      tree.setDepth(ty);
       this.collision.addSolid(tx - 12, ty - 14, 24, 14);
     }
   }
@@ -540,7 +701,7 @@ export class VillageScene extends Phaser.Scene {
       eventBus.on('player:attack', () => {
         if (!this.scene.isActive()) return;
         this.player.markCombatAction();
-        this.combat.tryBasicAttack(
+        const res = this.combat.tryBasicAttack(
           this.player.x,
           this.player.y,
           this.player.facingAngle,
@@ -548,6 +709,7 @@ export class VillageScene extends Phaser.Scene {
           true,
           () => ({ x: this.player.x, y: this.player.y })
         );
+        if (res.attacked) this.player.setFacingFromAngle(res.aimAngle);
       }),
       eventBus.on('player:skill', (slot) => {
         if (!this.scene.isActive()) return;
@@ -630,7 +792,7 @@ export class VillageScene extends Phaser.Scene {
       gameStore.save.reachedRuinsPhase2 && !gameStore.save.unlockedPets.includes('moss_pup');
 
     for (const npc of this.npcs) {
-      npc.update(dtSec, time);
+      npc.update(dtSec, time, this.player.x, this.player.y);
       if (npc.id === 'npc_rowan') npc.setAlert(hasClaimableQuest);
       else if (npc.id === 'npc_irin') npc.setAlert(hasFreeMossPup);
       else if (npc.id === 'npc_tiffany') npc.setAlert(gameStore.save.ap > 0 || gameStore.save.sp > 0);
@@ -647,12 +809,20 @@ export class VillageScene extends Phaser.Scene {
       });
     }
 
-    // Animate brook & pond sparkles, fluttering clotheslines, crackling hearthfire, and HD-2D lighting
+    // Animate brook & pond sparkles, gentle fluttering clotheslines, crackling hearthfire, and HD-2D lighting
     updateWaterShimmer(this.waterShimmerGfx, time);
-    const clFrame = Math.floor(this.animClock * 1.9) % 2;
-    const clKey = `prop_clothesline_${clFrame}`;
-    for (const cl of this.clotheslines) {
-      if (cl.texture.key !== clKey) cl.setTexture(clKey);
+    const hasHdClothesline = this.textures.exists('world_clothesline');
+    if (hasHdClothesline) {
+      const sway = Math.sin(this.animClock * 2.4) * 0.018;
+      for (const cl of this.clotheslines) {
+        cl.setScale(1 + sway, 1 - sway * 0.5);
+      }
+    } else {
+      const clFrame = Math.floor(this.animClock * 1.9) % 2;
+      const clKey = `prop_clothesline_${clFrame}`;
+      for (const cl of this.clotheslines) {
+        if (cl.texture.key !== clKey) cl.setTexture(clKey);
+      }
     }
     const fireFrame = Math.floor(this.animClock * 6.5) % 3;
     this.hearthSprite.setTexture(`prop_hearth_${fireFrame}`);

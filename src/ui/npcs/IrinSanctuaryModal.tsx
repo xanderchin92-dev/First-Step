@@ -1,6 +1,6 @@
 import React from 'react';
 import { Heart, X } from 'lucide-react';
-import { PETS } from '../../data/pets';
+import { getEffectivePetCost, PETS } from '../../data/pets';
 import { gameStore } from '../../state/GameStore';
 
 export const IrinSanctuaryModal: React.FC = () => {
@@ -33,7 +33,8 @@ export const IrinSanctuaryModal: React.FC = () => {
             const unlocked = save.unlockedPets.includes(pet.id);
             const active = save.activePets.includes(pet.id);
             const isMossPup = pet.id === 'moss_pup';
-            const canAdopt = isMossPup ? save.reachedRuinsPhase2 : save.gold >= pet.cost;
+            const effectiveCost = getEffectivePetCost(pet.id, save.unlockedPets);
+            const canAdopt = isMossPup ? save.reachedRuinsPhase2 : save.gold >= effectiveCost;
 
             return (
               <div
@@ -100,7 +101,7 @@ export const IrinSanctuaryModal: React.FC = () => {
                     onClick={() => gameStore.adoptPet(pet.id)}
                     className="rpg-btn rpg-btn-amber w-full py-1.5 rounded-lg font-pixel text-[10px] text-white"
                   >
-                    {isMossPup ? 'Adopt FREE' : `Adopt (${pet.cost}g)`}
+                    {isMossPup ? 'Adopt FREE' : `Adopt (${effectiveCost}g)`}
                   </button>
                 )}
               </div>

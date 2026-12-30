@@ -90,7 +90,7 @@ export function buildDungeonTerrain(
     .map((s) => ({ x: s.x, y: s.y }));
 
   // Purge any leftover chunk textures from previous dungeon runs
-  for (let oldIdx = 0; oldIdx < 8; oldIdx++) {
+  for (let oldIdx = 0; oldIdx < 12; oldIdx++) {
     const oldKey = `dterrain_chunk_${oldIdx}`;
     if (scene.textures.exists(oldKey)) {
       scene.textures.remove(oldKey);

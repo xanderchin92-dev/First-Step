@@ -18,7 +18,7 @@ export const OrnatePlayerHud: React.FC<{ compact?: boolean }> = ({ compact = fal
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const mpPct = Math.max(0, Math.min(100, (hud.mp / Math.max(1, hud.maxMp)) * 100));
   const lowHp = hpPct > 0 && hpPct < 15;
-  const hasPoints = save.ap > 0 || save.sp > 0;
+  const hasPoints = save.ap > 0 || save.sp > 0 || (save.tp ?? 0) > 0;
 
   return (
     <div
@@ -120,10 +120,14 @@ export const OrnatePlayerHud: React.FC<{ compact?: boolean }> = ({ compact = fal
               ? 'border-emerald-300 bg-gradient-to-b from-[#1e5236] to-[#0f291c] animate-pulse'
               : 'border-[#e0b254] bg-gradient-to-b from-[#2e2214] to-[#140e08]'
           } shadow-[0_2px_6px_rgba(0,0,0,0.8)]`}
-          title={hasPoints ? `Unspent: ${save.ap} AP, ${save.sp} SP · ${hud.gold}g` : `Gold: ${hud.gold}g`}
+          title={
+            hasPoints
+              ? `Unspent: ${save.ap} AP, ${save.sp} SP, ${save.tp ?? 0} TP · ${hud.gold}g`
+              : `Gold: ${hud.gold}g`
+          }
         >
           <span className="font-pixel text-[8px] text-sun-300 leading-none">
-            {hasPoints ? `+${save.ap + save.sp}` : `${hud.gold}g`}
+            {hasPoints ? `+${save.ap + save.sp + (save.tp ?? 0)}` : `${hud.gold}g`}
           </span>
         </div>
       </div>

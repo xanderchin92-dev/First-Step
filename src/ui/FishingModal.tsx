@@ -121,6 +121,18 @@ export const FishingModal: React.FC = () => {
         </div>
 
         <div className="p-4 space-y-4">
+          {/* Old Finn's Dockside Dialogue */}
+          <div className="rounded-lg bg-[#16110d]/90 border border-[#c99d56]/45 px-3 py-2 flex items-center gap-2.5">
+            <img
+              src="/assets/sprites/finn/finn_stand.png"
+              alt="Old Finn"
+              className="w-9 h-12 object-contain pixelated shrink-0"
+            />
+            <p className="font-ui text-xs text-parchment-100/95 italic leading-snug">
+              &ldquo;The waters of Mossveil have been restless since the Dungeon Gate opened, young Raseo. Be careful down there.&rdquo;
+            </p>
+          </div>
+
           {/* Pond water preview */}
           <div className="h-24 rounded-lg bg-gradient-to-b from-[#1f6a85] to-[#13465c] border-2 border-[#7ad4eb]/40 flex flex-col items-center justify-center relative overflow-hidden">
             <div className="font-pixel text-xs text-sky-100">

@@ -16,23 +16,43 @@ export interface ComputedStats {
   spd: number;
   def: number;
   critChance: number;
+  critDamageMult: number;
   dodgeCooldown: number;
   attackInterval: number;
   mpRegenPerSec: number;
   moveSpeed: number;
-  doubleDodgeUnlocked: boolean;
+  normalHitCount: 1 | 2 | 3;
+  doubleNormalHitUnlocked: boolean;
   tripleNormalHitUnlocked: boolean;
+  doubleDodgeUnlocked: boolean;
   spellbladeFocusUnlocked: boolean;
   precisionRiposteUnlocked: boolean;
   secondWindUnlocked: boolean;
+  siphonSlashUnlocked: boolean;
+  executionerBonus: number;
+  skillDamageMult: number;
+  skillCooldownMult: number;
+  potionHealMult: number;
 }
 
 export type TalentId =
-  | 'swiftfoot'
   | 'blade_tempo'
+  | 'iron_resolve'
+  | 'twin_blade'
   | 'arcane_siphon'
+  | 'swiftfoot'
+  | 'honed_edge'
+  | 'spellblade_focus'
+  | 'siphon_slash'
   | 'keen_edge'
-  | 'iron_resolve';
+  | 'aegis_fortitude'
+  | 'double_dodge'
+  | 'precision_riposte'
+  | 'second_wind'
+  | 'executioner'
+  | 'relentless_flow'
+  | 'arcane_mastery'
+  | 'triple_finisher';
 
 export type TalentRanks = Partial<Record<TalentId, number>>;
 
@@ -40,11 +60,18 @@ export interface TalentDefinition {
   id: TalentId;
   name: string;
   subtitle: string;
-  perLevelBonus: string;
-  masteryName: string;
-  masteryDescription: string;
+  branch: 'blade' | 'spirit' | 'agility';
+  col: 0 | 1 | 2 | 3;
+  row: 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = bottom foundation, 6 = top capstone
+  maxRank: number;
+  requiredLevel: number;
+  prereq?: { id: TalentId; minRank: number };
+  isKeystone?: boolean;
+  frameStyle: 'cyan' | 'gold' | 'emerald';
+  iconKey: string;
+  description: string;
+  perRankSummary: string;
   accentHex: string;
-  maxRank: 3;
 }
 
 export type SkillId =

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { MonsterEntity, MonsterUpdateContext } from './MonsterEntity';
 import { VfxManager } from '../combat/VfxManager';
-import { TelegraphRenderer } from '../combat/TelegraphRenderer';
+import { ActiveTelegraph, TelegraphRenderer } from '../combat/TelegraphRenderer';
 import { LootSystem } from '../combat/LootSystem';
 
 /**
@@ -17,6 +17,8 @@ export class BossEntity extends MonsterEntity {
   private auraGfx: Phaser.GameObjects.Graphics;
   private patternIndex = 0;
   private jumpHeight = 0;
+  private secondaryTelegraph: ActiveTelegraph | null = null;
+  private spawnedWebs: Phaser.GameObjects.Image[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -57,9 +59,84 @@ export class BossEntity extends MonsterEntity {
     hittingTaunt: boolean,
     ctx: MonsterUpdateContext
   ): void {
+    const isThornweaver = this.def.id === 'thornweaver_matriarch';
     const isAdvancedTier = this.zoneIndex >= 1 || this.def.id === 'elder_bramble_stag';
     const distToTarget = Math.hypot(targetX - this.x, targetY - this.y);
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
+
+    // === DOUBLE-AoE SIGNATURE PATTERN (Boss casts TWO simultaneous AoE zones at once!) ===
+    if (this.patternIndex % 4 === 3) {
+      this.patternIndex++;
+      this.attackCooldown = this.def.attackCooldown + 1.25;
+      if (isThornweaver) {
+        this.attackPoseKey = 'boss_thornweaver_burst';
+        this.attackPoseTimer = 1.25;
+      }
+      this.vfx.spawnFloatingText(
+        this.x,
+        this.y - 52,
+        isThornweaver ? 'VENOM TWIN WEB!' : 'TWIN QUAKE!',
+        isThornweaver ? '#f58cff' : '#ffb84d',
+        10
+      );
+
+      // AoE #1 centered directly on player's position; AoE #2 flanking ahead/beside to force smart dodging!
+      const p1 = ctx.collision.findNearestWalkable(targetX, targetY, 18);
+      const flankAng = angle + (Math.random() > 0.5 ? 0.95 : -0.95);
+      const p2 = ctx.collision.findNearestWalkable(
+        targetX + Math.cos(flankAng) * 76,
+        targetY + Math.sin(flankAng) * 76,
+        18
+      );
+      const rAoe = isThornweaver ? 54 : 52;
+      const c1 = isThornweaver ? 0xc84bff : 0xff4252;
+      const c2 = isThornweaver ? 0xffb8ff : 0xffe466;
+
+      this.activeTelegraph = this.telegraphs.spawn('circle', p1.x, p1.y, rAoe, 0, 0.95, () => {
+        this.activeTelegraph = null;
+        if (!this.alive) return;
+        this.vfx.spawnAdditiveRing(p1.x, p1.y, rAoe, c1, c2, 320);
+        if (isThornweaver && this.scene.textures.exists('boss_thornweaver_web')) {
+          const web = this.scene.add.image(p1.x, p1.y, 'boss_thornweaver_web');
+          web.setScale(0.75);
+          web.setAlpha(0.78);
+          web.setDepth(-32);
+          this.spawnedWebs.push(web);
+          this.scene.tweens.add({
+            targets: web,
+            alpha: 0,
+            delay: 4200,
+            duration: 800,
+            onComplete: () => {
+              this.spawnedWebs = this.spawnedWebs.filter((w) => w !== web);
+              web.destroy();
+            },
+          });
+        }
+        if (hittingTaunt) return;
+        const live = ctx.getPlayerPos();
+        if (Math.hypot(live.x - p1.x, live.y - p1.y) <= rAoe - 2) {
+          ctx.onHitPlayer(Math.round(this.def.att * 1.1));
+        }
+      });
+
+      this.secondaryTelegraph = this.telegraphs.spawn('circle', p2.x, p2.y, rAoe, 0, 1.05, () => {
+        this.secondaryTelegraph = null;
+        if (!this.alive) return;
+        this.vfx.spawnAdditiveRing(p2.x, p2.y, rAoe, c1, c2, 320);
+        if (hittingTaunt) return;
+        const live = ctx.getPlayerPos();
+        if (Math.hypot(live.x - p2.x, live.y - p2.y) <= rAoe - 2) {
+          ctx.onHitPlayer(Math.round(this.def.att * 1.1));
+        }
+      });
+      return;
+    }
+
+    if (isThornweaver) {
+      this.attackPoseKey = this.patternIndex % 2 === 0 ? 'boss_thornweaver_venom' : 'boss_thornweaver_strike';
+      this.attackPoseTimer = 1.05;
+    }
 
     // === DEDICATED RANGED ELITE ARSENAL (Verdant Spore Archon in Barrier 3 & Boss Room!) ===
     if (this.def.behavior === 'ranged') {
@@ -364,11 +441,23 @@ export class BossEntity extends MonsterEntity {
   }
 
   protected override die(): void {
+    if (this.secondaryTelegraph) {
+      this.telegraphs.cancel(this.secondaryTelegraph);
+      this.secondaryTelegraph = null;
+    }
+    for (const w of this.spawnedWebs) w.destroy();
+    this.spawnedWebs = [];
     this.auraGfx.destroy();
     super.die();
   }
 
   public override destroy(): void {
+    if (this.secondaryTelegraph) {
+      this.telegraphs.cancel(this.secondaryTelegraph);
+      this.secondaryTelegraph = null;
+    }
+    for (const w of this.spawnedWebs) w.destroy();
+    this.spawnedWebs = [];
     this.auraGfx.destroy();
     super.destroy();
   }

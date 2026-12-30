@@ -40,12 +40,13 @@ export interface GeneratedBarrier {
 export interface DungeonRoom {
   id: string;
   zoneIndex: number;
-  x: number; // tile left
-  y: number; // tile top
-  w: number; // tile width
-  h: number; // tile height
-  cx: number; // center tile x
-  cy: number; // center tile y
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+  sizeClass: 'small' | 'medium' | 'big';
   role: 'entry' | 'skirmish' | 'treasure' | 'boss' | 'exit';
 }
 
@@ -67,23 +68,21 @@ export interface GeneratedDungeon {
 }
 
 /**
- * 3-Level Tunnel-and-Room Procedural Dungeon Generator:
- * - Inspired by classic tabletop room-and-corridor dungeon architecture:
- *   distinct stone chambers linked by winding narrow 2–3 tile tunnels, L-bends,
- *   T-junctions, flanking loops, and hidden dead-end treasure alcoves.
- * - Escalating complexity across Mossveil Ruins' 3 barrier tiers:
- *   * Barrier 1 (Slightly Easy): 5 interconnected rooms, readable branching tunnels, boss tucked in a far side room.
- *   * Barrier 2 (Medium): 7 rooms, winding L-bends & loop corridors, 2 treasure alcoves, boss hidden in a deep room.
- *   * Barrier 3 (Complicated Labyrinth): 9 rooms across a 3x3 branching tunnel network with false turns,
- *     crossroads, treasure vaults, and the Overgrown Warden hidden in one of the deep labyrinth rooms!
- * - Misty Emerald Deepwood: 7 interconnected twilight glade rooms linked by gnarled root tunnels.
+ * Expanded (+70% larger) Multi-Branch Procedural Dungeon Generator:
+ * - Bigger map dimensions (zoneW=50-54, rows=46) with extra flanking paths, big skirmish halls,
+ *   and small off-path treasure alcoves.
+ * - Every barrier zone has a dedicated Boss Sanctum reached via ONE LONG SINGLE-WAY CORRIDOR
+ *   located far from the central main road (randomly North or South edge!).
+ * - Chest positions are randomized every dungeon entry, strongly favoring small rooms far from
+ *   the entrance, often guarded by nearby monsters.
  */
 export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
   const def = DUNGEON_BY_ID[dungeonId];
   const zoneCount = def.phases.length;
 
-  const zoneW = dungeonId === 'misty_deepwood' ? 38 : 34;
-  const rows = 30;
+  // ~65-80% expanded dimensions per zone!
+  const zoneW = dungeonId === 'misty_deepwood' ? 56 : 52;
+  const rows = 46;
   const cols = zoneCount * zoneW + 4;
 
   const grid: number[][] = Array.from({ length: rows }, () => Array(cols).fill(1));
@@ -105,9 +104,6 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
     }
   };
 
-  /**
-   * Carves an organic right-angle dogleg tunnel (width 2 or 3 tiles) between two tile points.
-   */
   const carveTunnel = (
     x1: number,
     y1: number,
@@ -144,7 +140,8 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
     y: number,
     w: number,
     h: number,
-    role: DungeonRoom['role']
+    role: DungeonRoom['role'],
+    sizeClass: DungeonRoom['sizeClass'] = w * h >= 56 ? 'big' : w * h <= 28 ? 'small' : 'medium'
   ): DungeonRoom => {
     carveRect(x, y, w, h);
     const room: DungeonRoom = {
@@ -156,6 +153,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
       h,
       cx: Math.floor(x + w / 2),
       cy: Math.floor(y + h / 2),
+      sizeClass,
       role,
     };
     rooms.push(room);
@@ -176,20 +174,17 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
   const jitter = (max: number) => Math.floor((Math.random() - 0.5) * 2 * max);
 
   let spawnX = 5 * DUNGEON_TILE;
-  let spawnY = 15 * DUNGEON_TILE;
-  let exitPortal = { x: (cols - 6) * DUNGEON_TILE, y: 15 * DUNGEON_TILE };
+  let spawnY = 23 * DUNGEON_TILE;
+  let exitPortal = { x: (cols - 6) * DUNGEON_TILE, y: 23 * DUNGEON_TILE };
 
   for (let z = 0; z < zoneCount; z++) {
     const phase = def.phases[z];
     const ox = 2 + z * zoneW;
-    const complexity: 1 | 2 | 3 =
-      dungeonId === 'misty_deepwood' ? 2 : z === 0 ? 1 : z === 1 ? 2 : 3;
-
+    const mainY = 23; // Central main road Y across the expanded 46-row dungeon
     const zoneRooms: DungeonRoom[] = [];
-    const gateY = 14; // Central barrier corridor Y
 
-    // Every zone begins with an Entry Vestibule room on the West side
-    const entryRoom = makeRoom(`z${z}_entry`, z, ox + 1, gateY - 3, 6, 6, 'entry');
+    // 1. Entry Vestibule on the West side of the central main road
+    const entryRoom = makeRoom(`z${z}_entry`, z, ox + 1, mainY - 3, 6, 6, 'entry', 'medium');
     zoneRooms.push(entryRoom);
 
     if (z === 0) {
@@ -197,131 +192,102 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
       spawnY = (entryRoom.cy + 0.5) * DUNGEON_TILE;
     }
 
-    if (complexity === 1) {
-      // === BARRIER 1 (SLIGHTLY EASY): 5 Clean Rooms + Winding Branching Tunnels ===
-      const midRoom = makeRoom(`z${z}_mid`, z, ox + 11, 12 + jitter(1), 7, 6, 'skirmish');
-      const northRoom = makeRoom(`z${z}_n`, z, ox + 11 + jitter(2), 3, 6, 5, 'skirmish');
-      const southRoom = makeRoom(`z${z}_s`, z, ox + 13 + jitter(2), 22, 6, 5, 'skirmish');
-      const eastRoom = makeRoom(`z${z}_e`, z, ox + 22, 11 + jitter(2), 7, 7, 'skirmish');
-      zoneRooms.push(midRoom, northRoom, southRoom, eastRoom);
+    // 2. Central Main Road: Big West Hall + Big Central Crossroads Hall + Big East Gate Hall
+    const bigWest = makeRoom(`z${z}_big_w`, z, ox + 11, mainY - 4 + jitter(1), 8, 8, 'skirmish', 'big');
+    const bigCenter = makeRoom(`z${z}_big_c`, z, ox + 23, mainY - 4 + jitter(1), 9, 8, 'skirmish', 'big');
+    const bigEast = makeRoom(`z${z}_big_e`, z, ox + 36, mainY - 4 + jitter(1), 8, 8, 'skirmish', 'big');
+    zoneRooms.push(bigWest, bigCenter, bigEast);
 
-      // Connect with crisp 3-tile main tunnels and 2-tile side branches
-      carveTunnel(entryRoom.cx, entryRoom.cy, midRoom.cx, midRoom.cy, 3, true);
-      carveTunnel(midRoom.cx, midRoom.cy, northRoom.cx, northRoom.cy, 3, false);
-      carveTunnel(midRoom.cx, midRoom.cy, southRoom.cx, southRoom.cy, 3, false);
-      carveTunnel(midRoom.cx, midRoom.cy, eastRoom.cx, eastRoom.cy, 3, true);
-      // Optional scenic shortcut tunnel from north or south to east room
-      if (Math.random() > 0.5) {
-        carveTunnel(northRoom.cx, northRoom.cy, eastRoom.cx, eastRoom.cy, 2, true);
-      } else {
-        carveTunnel(southRoom.cx, southRoom.cy, eastRoom.cx, eastRoom.cy, 2, true);
-      }
+    carveTunnel(entryRoom.cx, entryRoom.cy, bigWest.cx, bigWest.cy, 3, true);
+    carveTunnel(bigWest.cx, bigWest.cy, bigCenter.cx, bigCenter.cy, 3, true);
+    carveTunnel(bigCenter.cx, bigCenter.cy, bigEast.cx, bigEast.cy, 3, true);
+    carveTunnel(bigEast.cx, bigEast.cy, ox + zoneW - 4, mainY, 3, false);
 
-      // Hide the Elite Boss inside one of the far rooms (northRoom, southRoom, or eastRoom — randomly!)
-      const bossCandidates = [northRoom, southRoom, eastRoom];
-      const bossRoom = pick(bossCandidates);
-      bossRoom.role = 'boss';
-      const treasureRoom = bossCandidates.find((r) => r !== bossRoom)!;
-      treasureRoom.role = 'treasure';
+    // 3. Dedicated Boss Room for EVERY barrier via ONE LONG SINGLE-WAY CORRIDOR far from the center main road!
+    // Randomly choose far North edge OR far South edge so every entry feels fresh!
+    const bossOnNorth = Math.random() < 0.5;
+    const bossColOffset = 31 + jitter(3); // Far from the West entrance!
+    const bossY = bossOnNorth ? 3 : rows - 11; // Far top (y=3..11) or far bottom (y=35..43)!
+    const bossRoom = makeRoom(`z${z}_boss`, z, ox + bossColOffset, bossY, 9, 8, 'boss', 'big');
+    zoneRooms.push(bossRoom);
 
-      // Connect East Room to Zone Barrier Exit (bend vertically INSIDE eastRoom, stopping 2 tiles before barrier wall!)
-      carveTunnel(eastRoom.cx, eastRoom.cy, ox + zoneW - 4, gateY, 3, false);
-    } else if (complexity === 2) {
-      // === BARRIER 2 (MEDIUM): 7 Interconnected Rooms, Dogleg Tunnels & Hidden Vaults ===
-      const nwRoom = makeRoom(`z${z}_nw`, z, ox + 4 + jitter(1), 3, 6, 5, 'skirmish');
-      const swRoom = makeRoom(`z${z}_sw`, z, ox + 5 + jitter(1), 22, 6, 5, 'skirmish');
-      const centerRoom = makeRoom(`z${z}_c`, z, ox + 13, 12 + jitter(1), 7, 6, 'skirmish');
-      const ncRoom = makeRoom(`z${z}_nc`, z, ox + 14 + jitter(2), 3, 6, 5, 'skirmish');
-      const scRoom = makeRoom(`z${z}_sc`, z, ox + 15 + jitter(2), 22, 6, 5, 'skirmish');
-      const neRoom = makeRoom(`z${z}_ne`, z, ox + 24, 4 + jitter(1), 7, 6, 'skirmish');
-      const seRoom = makeRoom(`z${z}_se`, z, ox + 24, 20 + jitter(1), 7, 6, 'skirmish');
-      zoneRooms.push(nwRoom, swRoom, centerRoom, ncRoom, scRoom, neRoom, seRoom);
+    // Carve ONE single long narrow 2–3 tile stone corridor from a single junction off the opposite side of main road
+    // (~14–16 tiles long single-way walkway, NO secondary doors into the boss room!)
+    const bossHub = Math.random() < 0.5 ? bigEast : bigCenter;
+    const corridorX = bossRoom.cx;
+    carveTunnel(bossHub.cx, bossHub.cy, corridorX, bossOnNorth ? mainY - 7 : mainY + 7, 2, true);
+    carveTunnel(corridorX, bossOnNorth ? mainY - 7 : mainY + 7, bossRoom.cx, bossRoom.cy, 2, false);
 
-      // Winding L-bend & T-junction tunnel network (inspired by Picture 2 & 3!)
-      carveTunnel(entryRoom.cx, entryRoom.cy, nwRoom.cx, nwRoom.cy, 2, false);
-      carveTunnel(entryRoom.cx, entryRoom.cy, centerRoom.cx, centerRoom.cy, 3, true);
-      carveTunnel(entryRoom.cx, entryRoom.cy, swRoom.cx, swRoom.cy, 2, false);
+    // 4. Extra Branching Side Paths, Medium Chambers & Far Small Treasure Rooms!
+    // Build rich northern & southern wings on the non-boss quadrants (avoiding connecting into bossRoom!)
+    const smallRooms: DungeonRoom[] = [];
+    const medRooms: DungeonRoom[] = [];
 
-      carveTunnel(nwRoom.cx, nwRoom.cy, ncRoom.cx, ncRoom.cy, 2, true);
-      carveTunnel(centerRoom.cx, centerRoom.cy, ncRoom.cx, ncRoom.cy, 3, false);
-      carveTunnel(centerRoom.cx, centerRoom.cy, scRoom.cx, scRoom.cy, 3, false);
-      carveTunnel(swRoom.cx, swRoom.cy, scRoom.cx, scRoom.cy, 2, true);
+    // Opposite wing (far side from boss): full multi-room wing with extra loop paths & small rooms
+    const oppFarY = bossOnNorth ? rows - 10 : 4;
+    const oppMidY = bossOnNorth ? mainY + 9 : mainY - 13;
 
-      carveTunnel(ncRoom.cx, ncRoom.cy, neRoom.cx, neRoom.cy, 3, true);
-      carveTunnel(scRoom.cx, scRoom.cy, seRoom.cx, seRoom.cy, 3, true);
-      carveTunnel(neRoom.cx, neRoom.cy, seRoom.cx, seRoom.cy, 3, false); // East vertical spine
+    const oppMedW = makeRoom(`z${z}_opp_mw`, z, ox + 12 + jitter(1), oppMidY, 7, 6, 'skirmish', 'medium');
+    const oppMedE = makeRoom(`z${z}_opp_me`, z, ox + 28 + jitter(2), oppMidY, 7, 6, 'skirmish', 'medium');
+    const smallFarW = makeRoom(`z${z}_sm_fw`, z, ox + 6 + jitter(1), oppFarY, 5, 5, 'skirmish', 'small');
+    const smallFarMid = makeRoom(`z${z}_sm_fm`, z, ox + 21 + jitter(2), oppFarY, 5, 5, 'skirmish', 'small');
+    const smallFarE = makeRoom(`z${z}_sm_fe`, z, ox + 39 + jitter(2), oppFarY, 5, 5, 'skirmish', 'small');
+    medRooms.push(oppMedW, oppMedE);
+    smallRooms.push(smallFarW, smallFarMid, smallFarE);
 
-      // Hide Boss inside one of the deep eastern/far rooms!
-      const bossCandidates = [neRoom, seRoom, ncRoom, scRoom];
-      const bossRoom = pick(bossCandidates);
-      bossRoom.role = 'boss';
+    // Extra paths & flanking loops on the opposite wing
+    carveTunnel(bigWest.cx, bigWest.cy, oppMedW.cx, oppMedW.cy, 2, false);
+    carveTunnel(bigCenter.cx, bigCenter.cy, oppMedE.cx, oppMedE.cy, 2, false);
+    carveTunnel(oppMedW.cx, oppMedW.cy, oppMedE.cx, oppMedE.cy, 2, true); // Flanking bypass road!
+    carveTunnel(oppMedE.cx, oppMedE.cy, bigEast.cx, bigEast.cy, 2, true);
+    carveTunnel(oppMedW.cx, oppMedW.cy, smallFarW.cx, smallFarW.cy, 2, false);
+    carveTunnel(oppMedW.cx, oppMedW.cy, smallFarMid.cx, smallFarMid.cy, 2, true);
+    carveTunnel(oppMedE.cx, oppMedE.cy, smallFarE.cx, smallFarE.cy, 2, true);
 
-      // Designate 2 hidden treasure vault rooms among remaining off-branch rooms
-      const treasCandidates = [nwRoom, swRoom, ncRoom, scRoom, neRoom, seRoom].filter(
-        (r) => r !== bossRoom
-      );
-      treasCandidates[0].role = 'treasure';
-      treasCandidates[1].role = 'treasure';
+    // Same-side West wing (strictly West of boss corridor so it NEVER connects to the single-way boss room!)
+    const bossSideFarY = bossOnNorth ? 4 : rows - 10;
+    const bossSideMidY = bossOnNorth ? mainY - 12 : mainY + 8;
+    const sideMedW = makeRoom(`z${z}_side_mw`, z, ox + 10 + jitter(1), bossSideMidY, 7, 5, 'skirmish', 'medium');
+    const smallBossSideNW = makeRoom(`z${z}_sm_bs1`, z, ox + 4 + jitter(1), bossSideFarY, 5, 5, 'skirmish', 'small');
+    const smallBossSideMid = makeRoom(`z${z}_sm_bs2`, z, ox + 19 + jitter(1), bossSideFarY, 5, 5, 'skirmish', 'small');
+    medRooms.push(sideMedW);
+    smallRooms.push(smallBossSideNW, smallBossSideMid);
 
-      // Connect Eastern Spine to Barrier / Exit (stopping 2 tiles west of barrier bulkhead)
-      carveTunnel(neRoom.cx, gateY, ox + zoneW - 4, gateY, 3, false);
-    } else {
-      // === BARRIER 3 (COMPLICATED LABYRINTH): 9 Rooms, Winding Maze Tunnels, False Turns & Hidden Sanctum ===
-      const rNW = makeRoom(`z${z}_nw`, z, ox + 3, 3, 6, 5, 'skirmish');
-      const rSW = makeRoom(`z${z}_sw`, z, ox + 3, 22, 6, 5, 'skirmish');
-      const rN1 = makeRoom(`z${z}_n1`, z, ox + 12, 3, 6, 5, 'skirmish');
-      const rC1 = makeRoom(`z${z}_c1`, z, ox + 11, 12, 6, 6, 'skirmish');
-      const rS1 = makeRoom(`z${z}_s1`, z, ox + 12, 22, 6, 5, 'skirmish');
-      const rNE = makeRoom(`z${z}_ne`, z, ox + 22, 3, 7, 6, 'skirmish');
-      const rCE = makeRoom(`z${z}_ce`, z, ox + 21, 12, 7, 6, 'skirmish');
-      const rSE = makeRoom(`z${z}_se`, z, ox + 22, 21, 7, 6, 'skirmish');
-      zoneRooms.push(rNW, rSW, rN1, rC1, rS1, rNE, rCE, rSE);
+    carveTunnel(bigWest.cx, bigWest.cy, sideMedW.cx, sideMedW.cy, 2, false);
+    carveTunnel(sideMedW.cx, sideMedW.cy, smallBossSideNW.cx, smallBossSideNW.cy, 2, true);
+    carveTunnel(sideMedW.cx, sideMedW.cy, smallBossSideMid.cx, smallBossSideMid.cy, 2, false);
 
-      // Complex multi-branch labyrinth tunnels with randomized dead-ends & flanking paths (Pictures 3 & 4!)
-      carveTunnel(entryRoom.cx, entryRoom.cy, rNW.cx, rNW.cy, 2, false);
-      carveTunnel(entryRoom.cx, entryRoom.cy, rSW.cx, rSW.cy, 2, false);
-      carveTunnel(entryRoom.cx, entryRoom.cy, rC1.cx, rC1.cy, 3, true);
+    // Far-east bonus small vault tucked past the East Hall (on the non-boss side!)
+    const smallEastVault = makeRoom(
+      `z${z}_sm_ev`,
+      z,
+      ox + 42,
+      bossOnNorth ? mainY + 8 : mainY - 13,
+      5,
+      5,
+      'skirmish',
+      'small'
+    );
+    smallRooms.push(smallEastVault);
+    carveTunnel(bigEast.cx, bigEast.cy, smallEastVault.cx, smallEastVault.cy, 2, true);
 
-      // Mid-labyrinth zig-zags
-      carveTunnel(rNW.cx, rNW.cy, rN1.cx, rN1.cy, 2, true);
-      carveTunnel(rC1.cx, rC1.cy, rN1.cx, rN1.cy, 2, false);
-      carveTunnel(rC1.cx, rC1.cy, rS1.cx, rS1.cy, 2, false);
-      carveTunnel(rSW.cx, rSW.cy, rS1.cx, rS1.cy, 2, true);
+    zoneRooms.push(...medRooms, ...smallRooms);
 
-      // East labyrinth branches (intentionally asymmetrical so player explores multiple tunnels!)
-      if (Math.random() > 0.5) {
-        carveTunnel(rN1.cx, rN1.cy, rNE.cx, rNE.cy, 2, true);
-        carveTunnel(rNE.cx, rNE.cy, rCE.cx, rCE.cy, 3, false);
-        carveTunnel(rC1.cx, rC1.cy, rCE.cx, rCE.cy, 2, true);
-        carveTunnel(rS1.cx, rS1.cy, rSE.cx, rSE.cy, 2, true);
-        carveTunnel(rCE.cx, rCE.cy, rSE.cx, rSE.cy, 3, false);
-      } else {
-        carveTunnel(rN1.cx, rN1.cy, rNE.cx, rNE.cy, 2, true);
-        carveTunnel(rS1.cx, rS1.cy, rSE.cx, rSE.cy, 2, true);
-        carveTunnel(rSE.cx, rSE.cy, rCE.cx, rCE.cy, 3, false);
-        carveTunnel(rNE.cx, rNE.cy, rCE.cx, rCE.cy, 2, false);
-      }
-
-      // Add 2 narrow side treasure dead-end alcoves off the tunnels
-      const alcoveX = ox + 17;
-      carveTunnel(rC1.cx, rC1.cy, alcoveX, 8, 2, true);
-      carveRect(alcoveX - 1, 7, 3, 3);
-
-      // Hide Overgrown Warden in ONE of the deep eastern/far rooms of the labyrinth!
-      const bossPool = [rNE, rSE, rCE, rN1, rS1];
-      const bossRoom = pick(bossPool);
-      bossRoom.role = 'boss';
-
-      // Place 2–3 hidden treasure rooms across the labyrinth
-      const treasPool = [rNW, rSW, rNE, rSE, rN1, rS1].filter((r) => r !== bossRoom);
-      treasPool[0].role = 'treasure';
-      treasPool[1].role = 'treasure';
-
-      // Connect Eastern Central Chamber to Final Victory Portal room
-      carveTunnel(rCE.cx, rCE.cy, ox + zoneW - 4, gateY, 3, false);
+    // 5. RANDOMIZED CHEST PLACEMENT:
+    // Strongly favor SMALL rooms FAR from the zone entrance, randomized every dungeon entry!
+    const distFromEntry = (r: DungeonRoom) => Math.hypot(r.cx - entryRoom.cx, r.cy - entryRoom.cy);
+    const sortedSmallFar = [...smallRooms].sort((a, b) => distFromEntry(b) - distFromEntry(a));
+    // Shuffle top 4 farthest small rooms and pick 3 for chests + 1 occasional medium room chest!
+    const candidatePool = sortedSmallFar.slice(0, 4).sort(() => Math.random() - 0.5);
+    const chestRooms = candidatePool.slice(0, 3);
+    if (Math.random() < 0.45 && medRooms.length > 0) {
+      chestRooms.push(pick(medRooms));
+    }
+    for (const cr of chestRooms) {
+      cr.role = 'treasure';
     }
 
-    // === POPULATE ROOMS WITH MONSTERS, HIDDEN ELITE BOSS, CHESTS & VEINS ===
+    // 6. POPULATE ROOMS WITH MONSTERS, DEDICATED BOSS ROOM, CHESTS & GATHER NODES
     let extraBarrier3RangedElitePlaced = false;
     for (const room of zoneRooms) {
       const rx = (room.cx + 0.5) * DUNGEON_TILE;
@@ -330,7 +296,6 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
       if (room.role === 'entry') continue;
 
       if (room.role === 'boss') {
-        // Hidden Elite Boss guarding its chamber!
         spawns.push({
           monsterId: phase.eliteId,
           x: rx,
@@ -339,11 +304,10 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
           isElite: true,
           unlocksBarrier: true,
         });
-        // Barrier 3 Boss Room: also station a Ranged Elite (Verdant Spore Archon) alongside the final boss!
         if (dungeonId === 'mossveil_ruins' && z === 2) {
           spawns.push({
             monsterId: 'verdant_arcanist',
-            x: rx + 54,
+            x: rx + 62,
             y: ry - 26,
             zoneIndex: z,
             isElite: true,
@@ -351,55 +315,60 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
           });
           spawns.push({
             monsterId: pick(phase.monsters),
-            x: rx - 50,
+            x: rx - 58,
             y: ry + 26,
             zoneIndex: z,
             isElite: false,
           });
         } else {
-          // 1–2 honor-guard regular monsters flanking the boss room
-          const guards = complexity >= 2 ? 2 : 1;
+          const guards = z >= 1 ? 2 : 1;
           for (let g = 0; g < guards; g++) {
             spawns.push({
               monsterId: pick(phase.monsters),
-              x: rx + (g === 0 ? -48 : 48),
-              y: ry + (g === 0 ? 28 : -24),
+              x: rx + (g === 0 ? -56 : 56),
+              y: ry + (g === 0 ? 30 : -26),
               zoneIndex: z,
               isElite: false,
             });
           }
         }
       } else if (room.role === 'treasure') {
+        // Random offset inside the small room so chest position varies on every entry!
+        const cxOff = (Math.random() - 0.5) * Math.max(12, (room.w - 2.4) * DUNGEON_TILE);
+        const cyOff = (Math.random() - 0.5) * Math.max(10, (room.h - 2.4) * DUNGEON_TILE);
         chests.push({
           id: `chest_${room.id}`,
-          x: rx,
-          y: ry - 12,
+          x: rx + cxOff,
+          y: ry + cyOff,
           zoneIndex: z,
-          gold: 18 + z * 14 + Math.floor(Math.random() * 14),
+          gold: Math.max(4, Math.round((20 + z * 16 + Math.floor(Math.random() * 18)) * 0.5)),
           itemId: pick(chestMaterials),
-          itemCount: 1 + (Math.random() > 0.5 ? 1 : 0),
+          itemCount: 1 + (Math.random() > 0.45 ? 1 : 0),
         });
-        nodes.push({
-          id: `node_${room.id}`,
-          itemId: pick(nodePool),
-          x: rx + 36,
-          y: ry + 20,
-          zoneIndex: z,
-        });
-        // Guard the treasure vault with 1–2 monsters
-        const guardCount = complexity === 3 ? 2 : 1;
-        for (let g = 0; g < guardCount; g++) {
-          spawns.push({
-            monsterId: pick(phase.monsters),
-            x: rx - 30 + g * 52,
-            y: ry + 22,
+        if (Math.random() < 0.65) {
+          nodes.push({
+            id: `node_${room.id}`,
+            itemId: pick(nodePool),
+            x: rx - cxOff * 0.6,
+            y: ry + 20,
             zoneIndex: z,
-            isElite: false,
           });
         }
+        // ~70% chance to guard the treasure chest with 1–2 monsters around it!
+        if (Math.random() < 0.72) {
+          const guardCount = z >= 1 && Math.random() < 0.45 ? 2 : 1;
+          for (let g = 0; g < guardCount; g++) {
+            spawns.push({
+              monsterId: pick(phase.monsters),
+              x: rx + (g === 0 ? -24 : 28),
+              y: ry + (g === 0 ? 22 : -18),
+              zoneIndex: z,
+              isElite: false,
+            });
+          }
+        }
       } else {
-        // Barrier 3: Add an extra roaming Ranged Elite (Verdant Spore Archon) in one labyrinth skirmish chamber!
-        if (dungeonId === 'mossveil_ruins' && z === 2 && !extraBarrier3RangedElitePlaced) {
+        if (dungeonId === 'mossveil_ruins' && z === 2 && room.sizeClass === 'big' && !extraBarrier3RangedElitePlaced) {
           extraBarrier3RangedElitePlaced = true;
           spawns.push({
             monsterId: 'verdant_arcanist',
@@ -410,8 +379,14 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
             unlocksBarrier: false,
           });
         }
-        // Skirmish room: 2–3 randomized monsters + occasional resource vein
-        const count = complexity === 1 ? 2 : Math.random() > 0.45 ? 3 : 2;
+        const count =
+          room.sizeClass === 'big'
+            ? 3 + (Math.random() < 0.4 ? 1 : 0)
+            : room.sizeClass === 'medium'
+              ? 2
+              : Math.random() < 0.7
+                ? 1
+                : 2;
         for (let m = 0; m < count; m++) {
           const mx = (room.x + 1.5 + Math.random() * Math.max(1, room.w - 3)) * DUNGEON_TILE;
           const my = (room.y + 1.5 + Math.random() * Math.max(1, room.h - 3)) * DUNGEON_TILE;
@@ -423,7 +398,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
             isElite: false,
           });
         }
-        if (Math.random() > 0.55) {
+        if (Math.random() > 0.52) {
           nodes.push({
             id: `node_${room.id}`,
             itemId: pick(nodePool),
@@ -435,27 +410,24 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
       }
     }
 
-    // === ARCANE BARRIER PASSAGE BETWEEN ZONES (OR VICTORY PORTAL IN FINAL ZONE) ===
+    // 7. ARCANE BARRIER BETWEEN ZONES (OR FINAL VICTORY PORTAL)
     if (z < zoneCount - 1) {
       const gateX = ox + zoneW - 2;
-      // CRITICAL FIX: Seal the entire vertical divider bulkhead across ALL rows at gateX & gateX+1
-      // so NO tunnel or room jitter can ever create a bypass hole above or below the barrier!
       for (let y = 0; y < rows; y++) {
         grid[y][gateX] = 1;
         if (gateX + 1 < cols) grid[y][gateX + 1] = 1;
       }
-      // Open ONLY the exact 3-tile central doorway (y = gateY-1 .. gateY+1) sealed 100% by the barrier!
-      carveRect(gateX - 2, gateY - 1, 6, 3);
+      carveRect(gateX - 2, mainY - 1, 6, 3);
       barriers.push({
         zoneIndex: z,
         tileX: gateX,
-        yStart: gateY - 1,
-        yEnd: gateY + 1,
+        yStart: mainY - 1,
+        yEnd: mainY + 1,
       });
     } else {
       const exitX = ox + zoneW - 3;
-      const exitRoom = makeRoom(`z${z}_exit`, z, exitX - 2, gateY - 2, 5, 5, 'exit');
-      carveTunnel(exitX - 5, gateY, exitRoom.cx, exitRoom.cy, 3, true);
+      const exitRoom = makeRoom(`z${z}_exit`, z, exitX - 2, mainY - 2, 5, 5, 'exit', 'small');
+      carveTunnel(exitX - 5, mainY, exitRoom.cx, exitRoom.cy, 3, true);
       exitPortal = {
         x: (exitRoom.cx + 0.5) * DUNGEON_TILE,
         y: (exitRoom.cy + 0.5) * DUNGEON_TILE,

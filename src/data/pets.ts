@@ -77,3 +77,14 @@ export const PETS: PetDefinition[] = [
 export const PET_BY_ID: Record<PetId, PetDefinition> = Object.fromEntries(
   PETS.map((p) => [p.id, p])
 ) as Record<PetId, PetDefinition>;
+
+/**
+ * Escalating paid pet pricing: each paid pet already bought (excluding free starter Chiu / moss_pup)
+ * increases the gold cost of all remaining unbought paid pets by +150g!
+ */
+export function getEffectivePetCost(petId: PetId, unlockedPets: PetId[]): number {
+  const def = PET_BY_ID[petId];
+  if (!def || petId === 'moss_pup' || def.cost <= 0) return 0;
+  const paidOwned = unlockedPets.filter((id) => id !== 'moss_pup').length;
+  return def.cost + paidOwned * 150;
+}

@@ -4,7 +4,7 @@ const STORAGE_KEY = 'mossveil_raseos_awakening_save_v1';
 
 export function createInitialSaveState(): SaveState {
   return {
-    version: 1,
+    version: 2,
     seenIntro: false,
     level: 1,
     exp: 0,
@@ -57,14 +57,25 @@ export function loadSaveState(): SaveState {
     if (!raw) return createInitialSaveState();
     const parsed = JSON.parse(raw) as Partial<SaveState>;
     const base = createInitialSaveState();
-    const migratedTp =
-      typeof parsed.tp === 'number' ? parsed.tp : Math.max(1, (parsed.level ?? 1));
+    const level = Math.max(1, parsed.level ?? 1);
+    const isLegacyTalentVersion = (parsed.version ?? 1) < 2;
+    let talentRanks = { ...(parsed.talentRanks ?? {}) };
+    let migratedTp = typeof parsed.tp === 'number' ? parsed.tp : level;
+
+    // Cleanly migrate v1 5-node saves into the v2 Soul Tree by refunding old spent ranks into TP
+    if (isLegacyTalentVersion) {
+      const oldSpent = Object.values(talentRanks).reduce((sum, v) => sum + (Number(v) || 0), 0);
+      migratedTp = Math.max(level, migratedTp + oldSpent);
+      talentRanks = {};
+    }
+
     return {
       ...base,
       ...parsed,
+      version: 2,
       tp: migratedTp,
       apAllocated: { ...base.apAllocated, ...(parsed.apAllocated ?? {}) },
-      talentRanks: { ...(parsed.talentRanks ?? {}) },
+      talentRanks,
       campUpgrades: { ...base.campUpgrades, ...(parsed.campUpgrades ?? {}) },
       quests: {
         counts: { ...(parsed.quests?.counts ?? {}) },

@@ -15,15 +15,16 @@ import {
   ToastMessage,
 } from '../data/types';
 import {
+  AP_GAINS,
   AP_PER_LEVEL,
   computePlayerStats,
   expForNextLevel,
   SP_PER_LEVEL,
   TP_PER_LEVEL,
 } from '../data/stats';
-import { TALENT_BY_ID } from '../data/talents';
+import { getTalentUnlockStatus, TALENT_BY_ID } from '../data/talents';
 import { meetsSkillApRequirements, SKILL_BY_ID } from '../data/skills';
-import { PET_BY_ID } from '../data/pets';
+import { getEffectivePetCost, PET_BY_ID } from '../data/pets';
 import { GEAR_BY_ID } from '../data/gear';
 import { ITEM_BY_ID } from '../data/items';
 import { CAMP_UPGRADE_BY_ID, getCampUpgradeCost } from '../data/campUpgrades';
@@ -286,8 +287,8 @@ class GameStore {
     this.save.ap -= 1;
     this.save.apAllocated[stat] += 1;
     const stats = this.getStats();
-    if (stat === 'hp') this.hud.hp = Math.min(stats.maxHp, this.hud.hp + 10);
-    if (stat === 'mp') this.hud.mp = Math.min(stats.maxMp, this.hud.mp + 4);
+    if (stat === 'hp') this.hud.hp = Math.min(stats.maxHp, this.hud.hp + AP_GAINS.hp);
+    if (stat === 'mp') this.hud.mp = Math.min(stats.maxMp, this.hud.mp + AP_GAINS.mp);
     eventBus.emit('audio:play', 'ui_confirm');
     this.commitSave();
     return true;
@@ -297,26 +298,44 @@ class GameStore {
     const def = TALENT_BY_ID[talentId];
     if (!def) return { ok: false, reason: 'Unknown talent.' };
     const currentRank = this.save.talentRanks?.[talentId] ?? 0;
-    if (currentRank >= def.maxRank) return { ok: false, reason: 'Already Max Rank (3).' };
+    if (currentRank >= def.maxRank) return { ok: false, reason: `Already Max Rank (${def.maxRank}).` };
     if ((this.save.tp ?? 0) < 1) return { ok: false, reason: 'Need 1 TP.' };
+
+    const unlock = getTalentUnlockStatus(def, this.save.level, this.save.talentRanks ?? {});
+    if (!unlock.unlocked) {
+      return { ok: false, reason: unlock.reason ?? 'Requirements not met.' };
+    }
 
     const nextRank = currentRank + 1;
     this.save.tp -= 1;
     this.save.talentRanks = { ...(this.save.talentRanks ?? {}), [talentId]: nextRank };
 
     const stats = this.getStats();
-    if (talentId === 'iron_resolve') {
-      this.hud.hp = Math.min(stats.maxHp, this.hud.hp + Math.round(stats.maxHp * 0.04));
+    if (talentId === 'iron_resolve' || talentId === 'aegis_fortitude') {
+      this.hud.hp = Math.min(stats.maxHp, this.hud.hp + Math.round(stats.maxHp * 0.05));
     }
 
-    if (nextRank === 3) {
-      this.pushToast(`${def.name} Lv.3! Mastery Unlocked: ${def.masteryName}`, 'gold');
+    if (def.isKeystone || nextRank >= def.maxRank) {
+      this.pushToast(`Soul Node Awakened: ${def.name}!`, 'gold');
     } else {
-      this.pushToast(`${def.name} upgraded to Lv.${nextRank}!`, 'emerald');
+      this.pushToast(`${def.name} upgraded to ${nextRank}/${def.maxRank}!`, 'emerald');
     }
     eventBus.emit('audio:play', 'levelup');
     this.commitSave();
     return { ok: true };
+  }
+
+  public resetTalents(): void {
+    const spent = Object.values(this.save.talentRanks ?? {}).reduce(
+      (sum, v) => sum + (Number(v) || 0),
+      0
+    );
+    if (spent <= 0) return;
+    this.save.tp = (this.save.tp ?? 0) + spent;
+    this.save.talentRanks = {};
+    this.pushToast(`Soul Tree reset! Refunded ${spent} Talent Point${spent > 1 ? 's' : ''}.`, 'sky');
+    eventBus.emit('audio:play', 'ui_confirm');
+    this.commitSave();
   }
 
   public upgradeSkill(skillId: SkillId): { ok: boolean; reason?: string } {
@@ -389,10 +408,11 @@ class GameStore {
         return { ok: false, reason: 'Clear Barrier 1 of Mossveil Ruins to unlock Chiu for free!' };
       }
     } else {
-      if (this.save.gold < def.cost) {
-        return { ok: false, reason: `Need ${def.cost}g.` };
+      const effectiveCost = getEffectivePetCost(petId, this.save.unlockedPets);
+      if (this.save.gold < effectiveCost) {
+        return { ok: false, reason: `Need ${effectiveCost}g.` };
       }
-      this.save.gold -= def.cost;
+      this.save.gold -= effectiveCost;
     }
     this.save.unlockedPets = [...this.save.unlockedPets, petId];
     if (this.save.activePets.length < 2) {
@@ -445,6 +465,15 @@ class GameStore {
     return { ok: true };
   }
 
+  public grantGear(gearId: string): boolean {
+    const gear = GEAR_BY_ID[gearId];
+    if (!gear) return false;
+    if (this.save.ownedGear.includes(gearId)) return false;
+    this.save.ownedGear = [...this.save.ownedGear, gearId];
+    this.commitSave();
+    return true;
+  }
+
   public equipGear(gearId: string): void {
     const gear = GEAR_BY_ID[gearId];
     if (!gear || !this.save.ownedGear.includes(gearId)) return;
@@ -493,11 +522,10 @@ class GameStore {
 
     const stats = this.getStats();
     const rackBonus = 1 + (this.save.campUpgrades.drying_rack ?? 0) * 0.08;
-    const secondWindHealBonus = stats.secondWindUnlocked ? 1.15 : 1.0;
     let didRestore = false;
 
     if (item.healHp && this.hud.hp < stats.maxHp) {
-      const amount = Math.round(stats.maxHp * (item.healHp / 100) * rackBonus * secondWindHealBonus);
+      const amount = Math.round(stats.maxHp * (item.healHp / 100) * rackBonus * stats.potionHealMult);
       this.hud.hp = Math.min(stats.maxHp, this.hud.hp + amount);
       eventBus.emit('combat:healVfx', { amount });
       didRestore = true;

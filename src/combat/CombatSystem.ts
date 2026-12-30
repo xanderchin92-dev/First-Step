@@ -19,9 +19,10 @@ export interface CombatTarget {
   applyStun?: (durationSec: number) => void;
 }
 
-interface PendingTwoStepCombo {
+interface PendingBasicCombo {
   aimAngle: number;
   reach: number;
+  maxHits: 1 | 2 | 3;
   getPlayerPos: () => { x: number; y: number };
   getTargets: () => CombatTarget[];
   hitFrame3Fired: boolean;
@@ -46,22 +47,24 @@ export class CombatSystem {
 
   public attackTimer = 0;
   public slashAnimTimer = 0;
-  public attackAnimDuration = 0.76; // Synced dynamically to rebalanced (-30%) attack speed + Blade Tempo talent
+  public attackAnimDuration = 0.44;
+  public activeComboHits: 1 | 2 | 3 = 1;
   public hitstopTimer = 0;
   public aegisTimer = 0;
   public potionCooldown = 0;
   public contactDamageCooldown = 0;
   public lockedTarget: CombatTarget | null = null;
 
-  // Hero Talent Lv.3 Mastery runtime state:
-  private basicHitCounter = 0; // Spellblade Focus: +1 MP every 3rd landed basic hit
+  // Soul Tree Talent Mastery runtime state:
+  private basicHitCounter = 0; // Spellblade Focus: +1 MP & +12% next skill DMG every 3rd landed basic hit
+  public spellbladeEmpowerReady = false;
   public riposteTimer = 0; // Precision Riposte: +25% bonus next hit/skill
   private riposteCd = 0;
-  public secondWindTimer = 0; // Second Wind: 20% damage reduction for 2s below 30% HP
+  public secondWindTimer = 0; // Second Wind: 20% damage reduction for 2.5s below 30% HP
   private secondWindCd = 0;
 
   private mpRegenAccum = 0;
-  private pendingCombo: PendingTwoStepCombo | null = null;
+  private pendingCombo: PendingBasicCombo | null = null;
   private reticleGfx: Phaser.GameObjects.Graphics;
   private reticleClock = 0;
 
@@ -149,31 +152,42 @@ export class CombatSystem {
       this.slashAnimTimer = Math.max(0, this.slashAnimTimer - dtSec);
       const prog = this.attackAnimProgress;
 
-      // Hitbox #1 on Frame 3 (progress >= 0.28): Snappy forward cyan crescent slash
-      if (this.pendingCombo && !this.pendingCombo.hitFrame3Fired && prog >= 0.28) {
-        this.pendingCombo.hitFrame3Fired = true;
-        this.resolveComboStrike(this.pendingCombo, 'forward');
-      }
+      if (this.pendingCombo) {
+        const hits = this.pendingCombo.maxHits;
+        const hit1At = hits === 1 ? 0.36 : hits === 2 ? 0.28 : 0.24;
+        const hit2At = hits === 2 ? 0.68 : 0.58;
+        const hit3At = 0.86;
 
-      // Hitbox #2 on Frame 5 (progress >= 0.68): Slower, weightier downward heavy strike!
-      if (this.pendingCombo && !this.pendingCombo.hitFrame5Fired && prog >= 0.68) {
-        this.pendingCombo.hitFrame5Fired = true;
-        this.resolveComboStrike(this.pendingCombo, 'heavy');
-        if (!gameStore.getStats().tripleNormalHitUnlocked) {
+        // Hitbox #1 (Base 1-Hit Forward Slash)
+        if (!this.pendingCombo.hitFrame3Fired && prog >= hit1At) {
+          this.pendingCombo.hitFrame3Fired = true;
+          this.resolveComboStrike(this.pendingCombo, 'forward');
+          if (hits === 1) {
+            this.pendingCombo = null;
+          }
+        }
+
+        // Hitbox #2 (Unlocked via Lv.3 Twin Blade Strike talent)
+        if (this.pendingCombo && hits >= 2 && !this.pendingCombo.hitFrame5Fired && prog >= hit2At) {
+          this.pendingCombo.hitFrame5Fired = true;
+          this.resolveComboStrike(this.pendingCombo, 'heavy');
+          if (hits < 3) {
+            this.pendingCombo = null;
+          }
+        }
+
+        // Hitbox #3 (Unlocked via Lv.10 Triple-Strike Finisher capstone talent)
+        if (
+          this.pendingCombo &&
+          hits >= 3 &&
+          this.pendingCombo.hitFrame5Fired &&
+          !this.pendingCombo.hitBonus3rdFired &&
+          prog >= hit3At
+        ) {
+          this.pendingCombo.hitBonus3rdFired = true;
+          this.resolveComboStrike(this.pendingCombo, 'triple');
           this.pendingCombo = null;
         }
-      }
-
-      // Hitbox #3 (Blade Tempo Lv.3 Mastery — Triple-Strike Finisher at progress >= 0.90!)
-      if (
-        this.pendingCombo &&
-        this.pendingCombo.hitFrame5Fired &&
-        !this.pendingCombo.hitBonus3rdFired &&
-        prog >= 0.9
-      ) {
-        this.pendingCombo.hitBonus3rdFired = true;
-        this.resolveComboStrike(this.pendingCombo, 'triple');
-        this.pendingCombo = null;
       }
     } else if (this.pendingCombo) {
       this.pendingCombo = null;
@@ -218,6 +232,14 @@ export class CombatSystem {
     return 1.0;
   }
 
+  public consumeSpellbladeEmpowerMultiplier(): number {
+    if (this.spellbladeEmpowerReady) {
+      this.spellbladeEmpowerReady = false;
+      return 1.12;
+    }
+    return 1.0;
+  }
+
   public triggerHitstop(durationSec = 0.04): void {
     this.hitstopTimer = Math.max(this.hitstopTimer, durationSec);
   }
@@ -254,17 +276,28 @@ export class CombatSystem {
       : facingAngle;
 
     const stats = gameStore.getStats();
-    // Dynamically match swing duration to rebalanced attack speed (30% slower base + Blade Tempo bonus)
-    this.attackAnimDuration = Math.max(0.46, Math.min(0.84, stats.attackInterval * 0.92));
-    this.attackTimer = Math.max(this.attackAnimDuration + 0.04, stats.attackInterval);
+    const maxHits = stats.normalHitCount;
+    this.activeComboHits = maxHits;
+
+    // 1-Hit base swing is crisp and snappy; 2-Hit & 3-Hit combos scale naturally once unlocked in the Soul Tree
+    if (maxHits === 1) {
+      this.attackAnimDuration = Math.max(0.32, Math.min(0.46, stats.attackInterval * 0.64));
+      this.attackTimer = Math.max(this.attackAnimDuration + 0.05, stats.attackInterval * 0.78);
+    } else if (maxHits === 2) {
+      this.attackAnimDuration = Math.max(0.46, Math.min(0.74, stats.attackInterval * 0.88));
+      this.attackTimer = Math.max(this.attackAnimDuration + 0.04, stats.attackInterval);
+    } else {
+      this.attackAnimDuration = Math.max(0.56, Math.min(0.86, stats.attackInterval * 0.96));
+      this.attackTimer = Math.max(this.attackAnimDuration + 0.04, stats.attackInterval * 1.05);
+    }
     this.slashAnimTimer = this.attackAnimDuration;
 
     eventBus.emit('audio:play', 'swing');
 
-    // Queue hitboxes for Frame 3 (forward), Frame 5 (heavy), & Blade Tempo Lv.3 Bonus 3rd Slash
     this.pendingCombo = {
       aimAngle,
       reach,
+      maxHits,
       getPlayerPos: getPlayerPos ?? (() => ({ x: playerX, y: playerY })),
       getTargets: () => targets,
       hitFrame3Fired: false,
@@ -275,10 +308,10 @@ export class CombatSystem {
     return { attacked: true, aimAngle };
   }
 
-  private resolveComboStrike(combo: PendingTwoStepCombo, phase: 'forward' | 'heavy' | 'triple'): void {
+  private resolveComboStrike(combo: PendingBasicCombo, phase: 'forward' | 'heavy' | 'triple'): void {
     const stats = gameStore.getStats();
     const { x: playerX, y: playerY } = combo.getPlayerPos();
-    const { aimAngle, reach } = combo;
+    const { aimAngle, reach, maxHits } = combo;
     const isHeavy = phase === 'heavy';
     const isTriple = phase === 'triple';
 
@@ -286,7 +319,7 @@ export class CombatSystem {
       eventBus.emit('audio:play', 'swing');
     }
 
-    // Layered glowing cyan crescent arc matching Row 3 strikes + golden-cyan Blade Tempo Lv.3 3rd finisher
+    // Layered glowing cyan crescent arc matching Row 3 strikes + golden-cyan 3rd finisher
     this.vfx.spawnCrescentSlash(
       playerX + Math.cos(aimAngle) * (isTriple ? 22 : isHeavy ? 18 : 14),
       playerY - (isHeavy ? 10 : 14) + Math.sin(aimAngle) * 10,
@@ -302,6 +335,7 @@ export class CombatSystem {
     let hitAny = false;
     let hadCrit = false;
     let riposteMult = 1.0;
+    let siphonHealTotal = 0;
 
     for (const t of combo.getTargets()) {
       if (!t.alive) continue;
@@ -316,15 +350,34 @@ export class CombatSystem {
         if (!hitAny) {
           riposteMult = this.consumeRiposteMultiplier();
         }
-        const isCrit = Math.random() < stats.critChance + (isHeavy ? 0.08 : isTriple ? 0.12 : 0);
-        const mult = isTriple ? 0.45 : isHeavy ? 0.68 : 0.56;
+        const isCrit = Math.random() < stats.critChance + (isHeavy ? 0.06 : isTriple ? 0.15 : 0);
+        // Base 1-hit strike deals a strong 0.92x ATT; 2-hit & 3-hit combos add escalating multi-hit DPS!
+        const mult =
+          maxHits === 1
+            ? 0.92
+            : isTriple
+              ? 0.65
+              : isHeavy
+                ? 0.72
+                : 0.62;
+        const execMult =
+          !t.isDummy && stats.executionerBonus > 0 && t.hp / Math.max(1, t.maxHp) <= 0.35
+            ? 1 + stats.executionerBonus
+            : 1;
         const dmg = Math.max(
           1,
-          Math.round(stats.att * mult * riposteMult * (0.94 + Math.random() * 0.14) * (isCrit ? 1.65 : 1))
+          Math.round(
+            stats.att *
+              mult *
+              riposteMult *
+              execMult *
+              (0.94 + Math.random() * 0.14) *
+              (isCrit ? stats.critDamageMult : 1)
+          )
         );
         const nx = dist > 0.1 ? dx / Math.hypot(dx, dy) : Math.cos(aimAngle);
         const ny = dist > 0.1 ? dy / Math.hypot(dx, dy) : Math.sin(aimAngle);
-        const kb = isTriple ? 20 : isHeavy ? 26 : 14;
+        const kb = isTriple ? 22 : isHeavy ? 26 : 16;
         t.takeDamage(dmg, isCrit, nx * kb, ny * kb);
         this.vfx.spawnHitSparks(
           t.x,
@@ -332,17 +385,25 @@ export class CombatSystem {
           isCrit || isTriple ? 0xffe466 : 0x7df5ff,
           isCrit ? 10 : 7
         );
+        if (stats.siphonSlashUnlocked && !t.isDummy && (isCrit || isTriple)) {
+          siphonHealTotal += Math.max(2, Math.round(dmg * 0.06));
+        }
         hitAny = true;
         if (isCrit) hadCrit = true;
       }
     }
 
     if (hitAny) {
-      // Arcane Siphon Lv.3 Mastery — Spellblade Focus: every 3rd landed basic hit restores +1 MP!
+      if (siphonHealTotal > 0 && gameStore.hud.hp < stats.maxHp) {
+        gameStore.hud.hp = Math.min(stats.maxHp, gameStore.hud.hp + siphonHealTotal);
+        this.vfx.spawnFloatingText(playerX, playerY - 24, `+${siphonHealTotal}`, '#7eff9b', 10);
+      }
+      // Spellblade Focus: every 3rd landed basic hit restores +1 MP & empowers next skill +12%!
       if (stats.spellbladeFocusUnlocked) {
         this.basicHitCounter++;
         if (this.basicHitCounter >= 3) {
           this.basicHitCounter = 0;
+          this.spellbladeEmpowerReady = true;
           if (gameStore.hud.mp < stats.maxMp) {
             gameStore.hud.mp = Math.min(stats.maxMp, gameStore.hud.mp + 1);
             this.vfx.spawnFloatingText(playerX, playerY - 22, '+1 MP', '#62d9ff', 9);
@@ -351,7 +412,6 @@ export class CombatSystem {
       }
       eventBus.emit('audio:play', hadCrit ? 'crit' : 'hit');
       this.triggerHitstop(hadCrit ? 0.036 : isHeavy ? 0.026 : 0.018);
-      // Reduced attack screen shake by 60% for crisp, comfortable feedback
       this.camera.shake(
         hadCrit ? 85 : isHeavy ? 65 : 45,
         hadCrit ? 0.0022 : isHeavy ? 0.0015 : 0.0009
@@ -380,14 +440,14 @@ export class CombatSystem {
     }
 
     gameStore.hud.hp = Math.max(0, gameStore.hud.hp - dmg);
-    // Iron Resolve Lv.3 Mastery — Second Wind: grants 2s of 20% damage mitigation if dropped below 30% HP (20s CD)
+    // Second Wind: grants 2.5s of 20% damage mitigation if dropped below 30% HP (20s CD)
     if (
       stats.secondWindUnlocked &&
       this.secondWindCd <= 0 &&
       gameStore.hud.hp > 0 &&
       gameStore.hud.hp <= stats.maxHp * 0.3
     ) {
-      this.secondWindTimer = 2.0;
+      this.secondWindTimer = 2.5;
       this.secondWindCd = 20.0;
       this.vfx.spawnAdditiveRing(playerX, playerY - 8, 36, 0xff7373, 0xffe0a3, 300);
       this.vfx.spawnFloatingText(playerX, playerY - 26, 'SECOND WIND!', '#ffb3b3', 10);
@@ -408,10 +468,10 @@ export class CombatSystem {
   }
 
   /**
-   * Escalating body-touch contact damage when colliding with an alive monster:
-   * - Barrier 1 (zoneIndex 0): light non-deadly touch (36% ATT normal, 45% ATT boss)
-   * - Barrier 2 (zoneIndex 1): increased contact danger (56% ATT normal, 82% ATT boss/elite!)
-   * - Barrier 3+ (zoneIndex >= 2): punishing contact danger (68% ATT normal, 100% ATT boss/elite!)
+   * Escalating body-touch contact damage (+30% increased lethality; bosses significantly higher than normal mobs):
+   * - Barrier 1 (zoneIndex 0): 47% ATT normal, 62% ATT boss/elite
+   * - Barrier 2 (zoneIndex 1): 73% ATT normal, 108% ATT boss/elite
+   * - Barrier 3+ (zoneIndex >= 2): 88% ATT normal, 130% ATT boss/elite
    */
   public dealContactDamage(
     monsterAtt: number,
@@ -423,16 +483,17 @@ export class CombatSystem {
   ): boolean {
     if (isInvulnerable || this.contactDamageCooldown > 0) return false;
     this.contactDamageCooldown = 0.85;
-    let ratio = 0.36;
+    let ratio = 0.47;
     if (zoneIndex >= 2) {
-      ratio = isElite ? 1.0 : 0.68;
+      ratio = isElite ? 1.3 : 0.88;
     } else if (zoneIndex === 1) {
-      ratio = isElite ? 0.82 : 0.56;
+      ratio = isElite ? 1.08 : 0.73;
     } else {
-      ratio = isElite ? 0.45 : 0.36;
+      ratio = isElite ? 0.62 : 0.47;
     }
-    const rawContact = Math.max(2, Math.round(monsterAtt * ratio));
-    return this.dealPlayerDamage(rawContact, playerX, playerY, false);
+    const rawContact = Math.max(3, Math.round(monsterAtt * ratio));
+    this.dealPlayerDamage(rawContact, playerX, playerY, false);
+    return true;
   }
 
   public useQuickPotion(playerX: number, playerY: number, slotIndex = 0): boolean {
