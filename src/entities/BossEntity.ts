@@ -5,13 +5,18 @@ import { TelegraphRenderer } from '../combat/TelegraphRenderer';
 import { LootSystem } from '../combat/LootSystem';
 
 /**
- * Corner Elite Boss Entity (~1.45x - 1.58x visually imposing scale):
- * Features an ambient golden-emerald elite aura ring and alternating multi-pattern telegraphs
- * (radial earth slam -> targeted cone cleave -> triple spore/arcane barrage).
+ * Corner Elite Boss Entity:
+ * - Barrier 1 (zoneIndex === 0): Radial slam, sweeping cone cleave, targeted burst.
+ * - Barrier 2+ (zoneIndex >= 1 & Misty Deepwood): Expanded 4-pattern boss arsenal:
+ *   1) Jump from Far: high aerial leap toward Raseo's position with red landing telegraph + AoE slam
+ *   2) Rush One Line: telegraphed crimson charge line surging forward safely across walkable floor
+ *   3) Ranged Attack: 3-bolt fanned arcane/spore barrage with warning flash
+ *   4) Wide AoE Slam: heavy radial ground detonation around boss + secondary shockwave ring
  */
 export class BossEntity extends MonsterEntity {
   private auraGfx: Phaser.GameObjects.Graphics;
   private patternIndex = 0;
+  private jumpHeight = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -34,6 +39,10 @@ export class BossEntity extends MonsterEntity {
     super.update(ctx);
     if (!this.alive) return;
 
+    if (this.jumpHeight > 0.5 && this.sprite && this.sprite.active) {
+      this.sprite.y -= this.jumpHeight;
+    }
+
     const pulse = 26 + Math.sin(this.animClock * 4.5) * 3;
     const tint = Phaser.Display.Color.HexStringToColor(this.def.secondaryHex).color;
     this.auraGfx.clear();
@@ -48,18 +57,262 @@ export class BossEntity extends MonsterEntity {
     hittingTaunt: boolean,
     ctx: MonsterUpdateContext
   ): void {
+    const isAdvancedTier = this.zoneIndex >= 1 || this.def.id === 'elder_bramble_stag';
+    const distToTarget = Math.hypot(targetX - this.x, targetY - this.y);
+    const angle = Math.atan2(targetY - this.y, targetX - this.x);
+
+    // === DEDICATED RANGED ELITE ARSENAL (Verdant Spore Archon in Barrier 3 & Boss Room!) ===
+    if (this.def.behavior === 'ranged') {
+      const rPattern = this.patternIndex % 3;
+      this.patternIndex++;
+
+      if (rPattern === 0) {
+        // 3-Bolt Fanned Arcane Volley
+        this.attackCooldown = this.def.attackCooldown + 0.85;
+        const ox = this.x;
+        const oy = this.y - 16;
+        const spread = [-0.26, 0, 0.26];
+        this.activeTelegraph = this.telegraphs.spawn('cone', this.x, this.y, 76, angle, 0.72, () => {
+          this.activeTelegraph = null;
+          if (!this.alive) return;
+          for (const off of spread) {
+            const bAng = angle + off;
+            const ex = ox + Math.cos(bAng) * 210;
+            const ey = oy + Math.sin(bAng) * 210;
+            this.vfx.spawnHomingBolt(
+              ox,
+              oy,
+              () => ({ x: ex, y: ey }),
+              0x35e8b2,
+              0xd9b3ff,
+              340,
+              (hx, hy) => {
+                if (hittingTaunt) return;
+                const live = ctx.getPlayerPos();
+                if (Math.hypot(live.x - hx, live.y - hy) <= 26) {
+                  ctx.onHitPlayer(Math.round(this.def.att * 0.92));
+                }
+              }
+            );
+          }
+        });
+        return;
+      }
+
+      if (rPattern === 1) {
+        // Targeted Long-Range Spore Nova at Raseo's ground tile
+        this.attackCooldown = this.def.attackCooldown + 0.95;
+        const aimX = targetX;
+        const aimY = targetY;
+        this.activeTelegraph = this.telegraphs.spawn('circle', aimX, aimY, 52, 0, 0.88, () => {
+          this.activeTelegraph = null;
+          if (!this.alive) return;
+          this.vfx.spawnSporeBurst(aimX, aimY - 8, 1.15);
+          this.vfx.spawnAdditiveRing(aimX, aimY, 54, 0x35e8b2, 0xc48aff, 280);
+          if (hittingTaunt) return;
+          const live = ctx.getPlayerPos();
+          if (Math.hypot(live.x - aimX, live.y - aimY) <= 50) {
+            ctx.onHitPlayer(Math.round(this.def.att * 1.08));
+          }
+        });
+        return;
+      }
+
+      // 5-Bolt Starburst Ring + Backstep Kite
+      this.attackCooldown = this.def.attackCooldown + 1.05;
+      const ox = this.x;
+      const oy = this.y - 16;
+      this.activeTelegraph = this.telegraphs.spawn('circle', this.x, this.y, 64, 0, 0.78, () => {
+        this.activeTelegraph = null;
+        if (!this.alive) return;
+        this.vfx.spawnAdditiveRing(ox, oy, 64, 0xc48aff, 0x35e8b2, 260);
+        for (let i = 0; i < 5; i++) {
+          const bAng = angle + ((i - 2) * Math.PI) / 5;
+          const ex = ox + Math.cos(bAng) * 195;
+          const ey = oy + Math.sin(bAng) * 195;
+          this.vfx.spawnHomingBolt(
+            ox,
+            oy,
+            () => ({ x: ex, y: ey }),
+            0xc48aff,
+            0x9effe0,
+            355,
+            (hx, hy) => {
+              if (hittingTaunt) return;
+              const live = ctx.getPlayerPos();
+              if (Math.hypot(live.x - hx, live.y - hy) <= 26) {
+                ctx.onHitPlayer(Math.round(this.def.att * 0.88));
+              }
+            }
+          );
+        }
+      });
+      return;
+    }
+
+    if (isAdvancedTier) {
+      // Barrier 2+ & Deepwood Bosses: 4 distinct patterns (Jump from Far, Rush One Line, Ranged Volley, Wide AoE!)
+      const pattern =
+        distToTarget > 125 && this.patternIndex % 2 === 0
+          ? 0 // Prioritize Jump from Far when player is far!
+          : this.patternIndex % 4;
+      this.patternIndex++;
+
+      if (pattern === 0) {
+        // === PATTERN 1: JUMP FROM FAR (aerial leap + landing circle AoE slam!) ===
+        const rawLandX = this.x + Math.cos(angle) * Math.min(175, distToTarget);
+        const rawLandY = this.y + Math.sin(angle) * Math.min(175, distToTarget);
+        const land = ctx.collision.findNearestWalkable(rawLandX, rawLandY, this.radius + 4);
+        const startX = this.x;
+        const startY = this.y;
+
+        this.attackCooldown = this.def.attackCooldown + 1.15;
+        this.vfx.spawnFloatingText(this.x, this.y - 52, 'LEAP!', '#ffb84d', 10);
+
+        const leapTween = { t: 0 };
+        this.scene.tweens.add({
+          targets: leapTween,
+          t: 1,
+          duration: 880,
+          ease: 'Sine.easeInOut',
+          onUpdate: () => {
+            if (!this.alive) return;
+            const u = leapTween.t;
+            this.x = startX + (land.x - startX) * u;
+            this.y = startY + (land.y - startY) * u;
+            this.jumpHeight = Math.sin(u * Math.PI) * 52;
+          },
+          onComplete: () => {
+            this.jumpHeight = 0;
+          },
+        });
+
+        this.activeTelegraph = this.telegraphs.spawn('circle', land.x, land.y, 60, 0, 0.9, () => {
+          this.activeTelegraph = null;
+          this.jumpHeight = 0;
+          if (!this.alive) return;
+          this.x = land.x;
+          this.y = land.y;
+          this.vfx.spawnSporeBurst(land.x, land.y - 8, 1.3);
+          this.vfx.spawnAdditiveRing(land.x, land.y, 64, 0xff5a36, 0xffe46b, 320);
+          if (hittingTaunt) return;
+          const live = ctx.getPlayerPos();
+          if (Math.hypot(live.x - land.x, live.y - land.y) <= 58) {
+            ctx.onHitPlayer(Math.round(this.def.att * 1.2));
+          }
+        });
+        return;
+      }
+
+      if (pattern === 1) {
+        // === PATTERN 2: RUSH ONE LINE (telegraphed straight charge surging forward!) ===
+        const chargeLen = 155;
+        this.attackCooldown = this.def.attackCooldown + 1.05;
+        const startX = this.x;
+        const startY = this.y;
+
+        this.activeTelegraph = this.telegraphs.spawn(
+          'line',
+          startX,
+          startY,
+          chargeLen / 1.4,
+          angle,
+          0.82,
+          () => {
+            this.activeTelegraph = null;
+            if (!this.alive) return;
+
+            // Surge forward safely along walkable tiles so boss NEVER exits the map!
+            const steps = 14;
+            const stepX = (Math.cos(angle) * chargeLen) / steps;
+            const stepY = (Math.sin(angle) * chargeLen) / steps;
+            let hitAlready = false;
+            const prevX = this.x;
+            const prevY = this.y;
+
+            for (let i = 0; i < steps; i++) {
+              const next = ctx.collision.moveCircle(this.x, this.y, stepX, stepY, this.radius);
+              this.x = next.x;
+              this.y = next.y;
+              if (!hittingTaunt && !hitAlready) {
+                const live = ctx.getPlayerPos();
+                if (Math.hypot(live.x - this.x, live.y - this.y) <= this.radius + 14) {
+                  hitAlready = true;
+                  ctx.onHitPlayer(Math.round(this.def.att * 1.15));
+                }
+              }
+            }
+            this.vfx.spawnWindRibbon(prevX, prevY - 10, this.x, this.y - 10, 0xff5a36, 0xffe066, 22, 260);
+          }
+        );
+        return;
+      }
+
+      if (pattern === 2) {
+        // === PATTERN 3: RANGED BARRAGE (3 fanned glowing projectiles with telegraph warning!) ===
+        this.attackCooldown = this.def.attackCooldown + 1.05;
+        const ox = this.x;
+        const oy = this.y - 16;
+        const spread = [-0.28, 0, 0.28];
+        const boltRange = 195;
+
+        this.activeTelegraph = this.telegraphs.spawn('cone', this.x, this.y, 72, angle, 0.72, () => {
+          this.activeTelegraph = null;
+          if (!this.alive) return;
+          for (const off of spread) {
+            const bAng = angle + off;
+            const ex = ox + Math.cos(bAng) * boltRange;
+            const ey = oy + Math.sin(bAng) * boltRange;
+            this.vfx.spawnHomingBolt(
+              ox,
+              oy,
+              () => ({ x: ex, y: ey }),
+              0xff5263,
+              0xffe066,
+              360,
+              (hx, hy) => {
+                if (hittingTaunt) return;
+                const live = ctx.getPlayerPos();
+                if (Math.hypot(live.x - hx, live.y - hy) <= 28) {
+                  ctx.onHitPlayer(Math.round(this.def.att * 0.9));
+                }
+              }
+            );
+          }
+        });
+        return;
+      }
+
+      // === PATTERN 4: WIDE AoE SHOCKWAVE SLAM ===
+      this.attackCooldown = this.def.attackCooldown + 1.1;
+      const aoeRadius = this.def.telegraphRadius + 14;
+      this.activeTelegraph = this.telegraphs.spawn('circle', this.x, this.y, aoeRadius, 0, 0.95, () => {
+        this.activeTelegraph = null;
+        if (!this.alive) return;
+        this.vfx.spawnSporeBurst(this.x, this.y - 12, 1.4);
+        this.vfx.spawnAdditiveRing(this.x, this.y, aoeRadius, 0xff4252, 0xffe466, 320);
+        if (hittingTaunt) return;
+        const live = ctx.getPlayerPos();
+        if (
+          ctx.collision.hasLineOfSight(this.x, this.y, live.x, live.y) &&
+          Math.hypot(live.x - this.x, live.y - this.y) <= aoeRadius - 2
+        ) {
+          ctx.onHitPlayer(Math.round(this.def.att * 1.18));
+        }
+      });
+      return;
+    }
+
+    // === BARRIER 1 BOSS PATTERNS (Classic readable 3-move rotation) ===
     const pattern = this.patternIndex % 3;
     this.patternIndex++;
 
     if (pattern === 0) {
-      // Heavy Radial Slam around Boss
       super.startTelegraphAttack(targetX, targetY, hittingTaunt, ctx);
       return;
     }
 
-    const angle = Math.atan2(targetY - this.y, targetX - this.x);
     if (pattern === 1) {
-      // Sweeping Cone Cleave
       this.attackCooldown = this.def.attackCooldown + 0.9;
       this.activeTelegraph = this.telegraphs.spawn(
         'cone',
@@ -94,7 +347,6 @@ export class BossEntity extends MonsterEntity {
         }
       );
     } else {
-      // Targeted Arcane/Bramble Burst at Player's position
       this.attackCooldown = this.def.attackCooldown + 1.05;
       const aimX = targetX;
       const aimY = targetY;

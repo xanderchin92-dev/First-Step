@@ -133,10 +133,20 @@ export const SatchelModal: React.FC = () => {
                   const sid = save.equippedSkills[slot];
                   const def = sid ? SKILL_BY_ID[sid] : null;
                   return (
-                    <div key={slot} className="rpg-subpanel rounded-lg p-2 text-center">
-                      <div className="font-pixel text-[9px] text-sun-300">SLOT {slot + 1}</div>
-                      <div className="text-lg my-0.5">{def ? def.iconEmoji : '—'}</div>
-                      <div className="font-ui text-xs font-bold text-parchment-100 truncate">
+                    <div key={slot} className="rpg-subpanel rounded-lg p-2 flex flex-col items-center text-center">
+                      <div className="font-pixel text-[9px] text-sun-300 mb-1">SLOT {slot + 1}</div>
+                      {def ? (
+                        <img
+                          src={`/assets/ui/skill_${def.id}.png`}
+                          alt={def.name}
+                          className="w-10 h-10 rounded object-cover pixelated mb-1"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded bg-black/40 border border-[#c99d56]/25 flex items-center justify-center text-xs text-parchment-300/40 mb-1">
+                          —
+                        </div>
+                      )}
+                      <div className="font-ui text-xs font-bold text-parchment-100 truncate w-full">
                         {def ? def.name : 'Empty'}
                       </div>
                     </div>
@@ -154,19 +164,25 @@ export const SatchelModal: React.FC = () => {
                       key={s.id}
                       className="rpg-subpanel rounded-lg p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
-                      <div>
-                        <div className="font-ui text-xs sm:text-sm font-extrabold text-parchment-100 flex items-center gap-1.5">
-                          <span>{s.iconEmoji}</span>
-                          <span>{s.name}</span>
-                          <span className="font-pixel text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                            Rank {rank}/3
-                          </span>
-                        </div>
-                        <div className="font-ui text-[11px] text-parchment-300/80">
-                          {s.mpCost} MP · {s.cooldown}s CD
-                          {rank >= 3 && (
-                            <span className="text-sun-300"> · Combo: {s.comboName}</span>
-                          )}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={`/assets/ui/skill_${s.id}.png`}
+                          alt={s.name}
+                          className="w-10 h-10 rounded object-cover pixelated shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-ui text-xs sm:text-sm font-extrabold text-parchment-100 flex flex-wrap items-center gap-1.5">
+                            <span>{s.name}</span>
+                            <span className="font-pixel text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                              Rank {rank}/3
+                            </span>
+                          </div>
+                          <div className="font-ui text-[11px] text-parchment-300/80">
+                            {s.mpCost} MP · {s.cooldown}s CD
+                            {rank >= 3 && (
+                              <span className="text-sun-300"> · Combo: {s.comboName}</span>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
@@ -251,7 +267,56 @@ export const SatchelModal: React.FC = () => {
           )}
 
           {tab === 'bag' && (
-            <div className="space-y-2">
+            <div className="space-y-3">
+              {/* 2-Slot Quick Potion Shortcut Assignment Bar (Q & R) */}
+              <div className="rpg-subpanel rounded-lg p-2.5 space-y-2">
+                <div className="font-pixel text-[9px] uppercase text-sun-300">
+                  Quick Potion Shortcuts (Q &amp; R · Tap Above Movement on Phone)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {([0, 1] as const).map((slotIdx) => {
+                    const assignedId = (save.equippedPotions ?? ['hp_potion', 'mp_potion'])[slotIdx];
+                    const def = assignedId ? ITEM_BY_ID[assignedId] : null;
+                    const qty = assignedId ? save.inventory[assignedId] ?? 0 : 0;
+                    const label = slotIdx === 0 ? 'SLOT Q' : 'SLOT R';
+                    return (
+                      <div
+                        key={slotIdx}
+                        className="rounded-lg bg-black/40 border border-[#c99d56]/35 p-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {def ? (
+                            <img
+                              src={`/assets/ui/icon_${def.id}.png`}
+                              alt={def.name}
+                              className="w-7 h-7 object-contain pixelated shrink-0"
+                            />
+                          ) : (
+                            <div className="w-7 h-7 rounded bg-black/40 border border-[#c99d56]/20 flex items-center justify-center text-[10px] text-parchment-300/40 shrink-0">
+                              —
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-pixel text-[8px] text-sun-300">{label}</div>
+                            <div className="font-ui text-[11px] font-bold text-parchment-100 truncate">
+                              {def ? `${def.name} (×${qty})` : 'Empty'}
+                            </div>
+                          </div>
+                        </div>
+                        {def && (
+                          <button
+                            onClick={() => gameStore.equipPotionToSlot(null, slotIdx)}
+                            className="px-1.5 py-0.5 rounded bg-black/50 border border-parchment-300/25 font-pixel text-[8px] text-parchment-300 hover:text-white shrink-0"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               {ownedItems.length === 0 ? (
                 <div className="rpg-subpanel rounded-lg p-4 text-center font-ui text-xs text-parchment-300/75">
                   Your bag is empty. Gather woodland materials or defeat monsters in the ruins!
@@ -261,31 +326,69 @@ export const SatchelModal: React.FC = () => {
                   const def = ITEM_BY_ID[id];
                   if (!def) return null;
                   const consumable = Boolean(def.healHp || def.restoreMp);
+                  const slots = save.equippedPotions ?? ['hp_potion', 'mp_potion'];
+                  const inQ = slots[0] === id;
+                  const inR = slots[1] === id;
+
                   return (
                     <div
                       key={id}
-                      className="rpg-subpanel rounded-lg p-2.5 flex items-center justify-between gap-2"
+                      className="rpg-subpanel rounded-lg p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
-                      <div className="min-w-0">
-                        <div className="font-ui text-xs sm:text-sm font-extrabold text-parchment-100 flex items-center gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {consumable ? (
+                          <img
+                            src={`/assets/ui/icon_${def.id}.png`}
+                            alt={def.name}
+                            className="w-8 h-8 object-contain pixelated shrink-0"
+                          />
+                        ) : (
                           <span
-                            className="inline-block w-2.5 h-2.5 rounded-full"
+                            className="inline-block w-3 h-3 rounded-full shrink-0 ml-1"
                             style={{ backgroundColor: def.colorHex }}
                           />
-                          <span>{def.name}</span>
-                          <span className="font-pixel text-[10px] text-sun-300">×{qty}</span>
-                        </div>
-                        <div className="font-ui text-[11px] text-parchment-300/80">
-                          {def.description}
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-ui text-xs sm:text-sm font-extrabold text-parchment-100 flex items-center gap-2">
+                            <span className="truncate">{def.name}</span>
+                            <span className="font-pixel text-[10px] text-sun-300 shrink-0">×{qty}</span>
+                          </div>
+                          <div className="font-ui text-[11px] text-parchment-300/80">
+                            {def.description}
+                          </div>
                         </div>
                       </div>
                       {consumable && (
-                        <button
-                          onClick={() => gameStore.consumeItem(id)}
-                          className="rpg-btn rpg-btn-emerald px-3 py-1.5 rounded-lg font-pixel text-[10px] text-white shrink-0"
-                        >
-                          Use
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            onClick={() => gameStore.equipPotionToSlot(inQ ? null : id, 0)}
+                            className={`px-2.5 py-1.5 rounded font-pixel text-[9px] border ${
+                              inQ
+                                ? 'bg-amber-600/80 border-sun-300 text-white'
+                                : 'bg-black/45 border-[#c99d56]/40 text-parchment-200 hover:border-sun-300'
+                            }`}
+                            title="Assign to Potion Slot 1 (Key Q)"
+                          >
+                            {inQ ? 'Q ✓' : 'Set Q'}
+                          </button>
+                          <button
+                            onClick={() => gameStore.equipPotionToSlot(inR ? null : id, 1)}
+                            className={`px-2.5 py-1.5 rounded font-pixel text-[9px] border ${
+                              inR
+                                ? 'bg-sky-600/80 border-sky-300 text-white'
+                                : 'bg-black/45 border-[#c99d56]/40 text-parchment-200 hover:border-sky-300'
+                            }`}
+                            title="Assign to Potion Slot 2 (Key R)"
+                          >
+                            {inR ? 'R ✓' : 'Set R'}
+                          </button>
+                          <button
+                            onClick={() => gameStore.consumeItem(id)}
+                            className="rpg-btn rpg-btn-emerald px-3 py-1.5 rounded-lg font-pixel text-[10px] text-white"
+                          >
+                            Use
+                          </button>
+                        </div>
                       )}
                     </div>
                   );

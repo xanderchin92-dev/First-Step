@@ -71,7 +71,9 @@ export class SkillExecutor {
 
     const stats = gameStore.getStats();
     const rankMult = getSkillRankMultiplier(rank);
-    const dmgScale = stats.att * rankMult * (isCombo ? def.comboMultiplier : def.baseMultiplier);
+    const riposteMult = ctx.combat.consumeRiposteMultiplier();
+    const dmgScale =
+      stats.att * rankMult * riposteMult * (isCombo ? def.comboMultiplier : def.baseMultiplier);
 
     if (isCombo) {
       this.comboTimers[slot] = 0;
@@ -190,8 +192,9 @@ export class SkillExecutor {
       }
 
       case 'piercing_thrust': {
-        // Skill Sheet 1 Row 1: Piercing Thrust (0-1) + Rank 3 Dragon Fang Skewer (2-3)
-        ctx.onSkillAnim?.('piercing_thrust', isCombo, angle, isCombo ? 0.52 : 0.42);
+        // Individual 2x4 Sheet: Row 1 Piercing Thrust (Frame 3 impact), Row 2 Dragon Fang Skewer (Frame 7 impact)
+        const dur = isCombo ? 0.56 : 0.48;
+        ctx.onSkillAnim?.('piercing_thrust', isCombo, angle, dur);
         const runImpact = () => {
           if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
           const p = ctx.getPlayerPos();
@@ -234,17 +237,18 @@ export class SkillExecutor {
             ctx.camera.shake(100, 0.0026);
           }
         };
-        ctx.scene.time.delayedCall(120, runImpact);
+        ctx.scene.time.delayedCall(Math.round(dur * 450), runImpact);
         break;
       }
 
       case 'gale_rush': {
-        // Skill Sheet 1 Row 2: Gale Rush (4-5) + Rank 3 Zephyr Rebound (6-7)
+        // Individual 2x4 Sheet: Row 1 Gale Rush (Frame 3 impact), Row 2 Zephyr Rebound (Frame 7 impact)
         const dashAng = isCombo ? angle + Math.PI * 0.1 : angle;
-        ctx.onSkillAnim?.('gale_rush', isCombo, dashAng, isCombo ? 0.5 : 0.42);
+        const dur = isCombo ? 0.54 : 0.48;
+        ctx.onSkillAnim?.('gale_rush', isCombo, dashAng, dur);
         const { sx, sy, ex, ey } = this.dashPlayer(ctx, dashAng, isCombo ? 96 : 112);
         ctx.vfx.spawnWindRibbon(sx, sy - 10, ex, ey - 10, def.colorPrimary, def.colorSecondary, 20, 300);
-        ctx.scene.time.delayedCall(110, () => {
+        ctx.scene.time.delayedCall(Math.round(dur * 450), () => {
           if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
           ctx.vfx.spawnCrescentSlash(ex, ey - 10, dashAng, 50, 2.3, def.colorPrimary, def.colorSecondary, 260, 12);
           const mx = (sx + ex) * 0.5;
@@ -262,9 +266,10 @@ export class SkillExecutor {
       }
 
       case 'arcane_spark': {
-        // Skill Sheet 1 Row 3: Arcane Spark (8-9) + Rank 3 Starburst Tri-Volley (10-11)
-        ctx.onSkillAnim?.('arcane_spark', isCombo, angle, isCombo ? 0.5 : 0.42);
-        ctx.scene.time.delayedCall(110, () => {
+        // Individual 2x4 Sheet: Row 1 Arcane Spark (Frame 3 launch), Row 2 Starburst Tri-Volley (Frame 7 detonation)
+        const dur = isCombo ? 0.54 : 0.48;
+        ctx.onSkillAnim?.('arcane_spark', isCombo, angle, dur);
+        ctx.scene.time.delayedCall(Math.round(dur * 450), () => {
           if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
           const p = ctx.getPlayerPos();
           const bolts = isCombo ? 3 : 1;
@@ -293,10 +298,11 @@ export class SkillExecutor {
       }
 
       case 'aegis_pulse': {
-        // Skill Sheet 2 Row 1: Aegis Pulse (0-1) + Rank 3 Sanctuary Retribution (2-3)
-        ctx.onSkillAnim?.('aegis_pulse', isCombo, angle, isCombo ? 0.54 : 0.46);
+        // Individual 2x4 Sheet: Row 1 Aegis Pulse (Frame 3 peak dome), Row 2 Sanctuary Retribution (Frame 7 shockwave)
+        const dur = isCombo ? 0.58 : 0.5;
+        ctx.onSkillAnim?.('aegis_pulse', isCombo, angle, dur);
         ctx.combat.aegisTimer = isCombo ? 5.5 : 4.0;
-        ctx.scene.time.delayedCall(120, () => {
+        ctx.scene.time.delayedCall(Math.round(dur * 450), () => {
           if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
           const p = ctx.getPlayerPos();
           ctx.vfx.spawnAdditiveRing(p.x, p.y - 8, isCombo ? def.radius * 1.25 : def.radius, def.colorPrimary, def.colorSecondary, 360);
@@ -310,11 +316,12 @@ export class SkillExecutor {
       }
 
       case 'tempest_flurry': {
-        // Skill Sheet 2 Row 2: Tempest Flurry (4-5) + Rank 3 Eye of the Gale (6-7)
-        ctx.onSkillAnim?.('tempest_flurry', isCombo, angle, isCombo ? 0.58 : 0.48);
+        // Individual 2x4 Sheet: Row 1 Tempest Flurry (Frame 3 sweep), Row 2 Eye of the Gale (Frame 7 hurricane)
+        const dur = isCombo ? 0.6 : 0.52;
+        ctx.onSkillAnim?.('tempest_flurry', isCombo, angle, dur);
         const waves = isCombo ? 3 : 2;
         for (let w = 0; w < waves; w++) {
-          ctx.scene.time.delayedCall(90 + w * 110, () => {
+          ctx.scene.time.delayedCall(Math.round(dur * 380) + w * 110, () => {
             if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
             const p = ctx.getPlayerPos();
             ctx.vfx.spawnCrescentSlash(
@@ -341,9 +348,10 @@ export class SkillExecutor {
       }
 
       case 'meteor_cleave': {
-        // Skill Sheet 2 Row 3: Meteor Cleave (8-9) + Rank 3 Magma Aftershock (10-11)
-        ctx.onSkillAnim?.('meteor_cleave', isCombo, angle, isCombo ? 0.6 : 0.5);
-        ctx.scene.time.delayedCall(150, () => {
+        // Individual 2x4 Sheet: Row 1 Meteor Cleave (Frame 3 molten slam), Row 2 Magma Aftershock (Frame 7 eruption)
+        const dur = isCombo ? 0.62 : 0.54;
+        ctx.onSkillAnim?.('meteor_cleave', isCombo, angle, dur);
+        ctx.scene.time.delayedCall(Math.round(dur * 450), () => {
           if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
           const p = ctx.getPlayerPos();
           const impactX = p.x + Math.cos(angle) * 44;
@@ -368,8 +376,9 @@ export class SkillExecutor {
       }
 
       case 'phantom_blitz': {
-        // Skill Sheet 3 Row 1: Phantom Blitz (0-1) + Rank 3 Moonshadow Judgement (2-3)
-        ctx.onSkillAnim?.('phantom_blitz', isCombo, angle, isCombo ? 0.58 : 0.48);
+        // Individual 2x4 Sheet: Row 1 Phantom Blitz (Frame 3 blink slashes), Row 2 Moonshadow Judgement (Frame 7 X-slash)
+        const dur = isCombo ? 0.6 : 0.52;
+        ctx.onSkillAnim?.('phantom_blitz', isCombo, angle, dur);
         const candidates = ctx
           .getTargets()
           .filter((t) => t.alive && Math.hypot(t.x - pos.x, t.y - pos.y) <= def.range + 30)
@@ -379,11 +388,14 @@ export class SkillExecutor {
         if (candidates.length === 0) {
           const { sx, sy, ex, ey } = this.dashPlayer(ctx, angle, 98);
           ctx.vfx.spawnWindRibbon(sx, sy - 10, ex, ey - 10, def.colorPrimary, def.colorSecondary, 18, 280);
-          ctx.vfx.spawnCrescentSlash(ex, ey - 10, angle, 54, 2.4, def.colorPrimary, def.colorSecondary, 280, 14);
-          this.damageInCircle(ex, ey, 56, dmg, ctx, { critBonus: 0.25, sparkColor: def.colorPrimary });
+          ctx.scene.time.delayedCall(Math.round(dur * 450), () => {
+            if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+            ctx.vfx.spawnCrescentSlash(ex, ey - 10, angle, 54, 2.4, def.colorPrimary, def.colorSecondary, 280, 14);
+            this.damageInCircle(ex, ey, 56, dmg, ctx, { critBonus: 0.25, sparkColor: def.colorPrimary });
+          });
         } else {
           candidates.forEach((t, idx) => {
-            ctx.scene.time.delayedCall(idx * 85, () => {
+            ctx.scene.time.delayedCall(Math.round(dur * 280) + idx * 85, () => {
               if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
               const tx = t.x + (Math.random() - 0.5) * 16;
               const ty = t.y + (Math.random() - 0.5) * 16;
@@ -400,7 +412,7 @@ export class SkillExecutor {
             });
           });
           if (isCombo) {
-            ctx.scene.time.delayedCall(candidates.length * 85 + 70, () => {
+            ctx.scene.time.delayedCall(Math.round(dur * 450) + candidates.length * 70, () => {
               if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
               const p = ctx.getPlayerPos();
               ctx.vfx.spawnCrescentSlash(p.x, p.y - 10, 0.7, 70, 2.6, def.colorPrimary, 0xffffff, 300, 16);
@@ -413,9 +425,10 @@ export class SkillExecutor {
       }
 
       case 'astral_nova': {
-        // Skill Sheet 3 Row 2: Astral Nova (4-5) + Rank 3 Celestial Collapse (6-7)
-        ctx.onSkillAnim?.('astral_nova', isCombo, angle, isCombo ? 0.56 : 0.46);
-        ctx.scene.time.delayedCall(120, () => {
+        // Individual 2x4 Sheet: Row 1 Astral Nova (Frame 3 pulse), Row 2 Celestial Collapse (Frame 7 implosion)
+        const dur = isCombo ? 0.58 : 0.5;
+        ctx.onSkillAnim?.('astral_nova', isCombo, angle, dur);
+        ctx.scene.time.delayedCall(Math.round(dur * 450), () => {
           if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
           const p = ctx.getPlayerPos();
           ctx.vfx.spawnAdditiveRing(p.x, p.y - 8, def.radius, def.colorPrimary, def.colorSecondary, 400, isCombo);
@@ -433,14 +446,15 @@ export class SkillExecutor {
       }
 
       case 'ironclad_vigor': {
-        // Skill Sheet 3 Row 3: Ironclad Vigor (8-9) + Rank 3 Titan Hearthslam (10-11)
-        ctx.onSkillAnim?.('ironclad_vigor', isCombo, angle, isCombo ? 0.58 : 0.48);
+        // Individual 2x4 Sheet: Row 1 Ironclad Vigor (Frame 3 smash), Row 2 Titan Hearthslam (Frame 7 earth-ring)
+        const dur = isCombo ? 0.6 : 0.52;
+        ctx.onSkillAnim?.('ironclad_vigor', isCombo, angle, dur);
         const stats = gameStore.getStats();
         const healPct = isCombo ? 0.12 : 0.26;
         const healAmt = Math.round(stats.maxHp * healPct);
         gameStore.hud.hp = Math.min(stats.maxHp, gameStore.hud.hp + healAmt);
         ctx.vfx.spawnFloatingText(pos.x, pos.y - 18, `+${healAmt} HP`, '#7eff9b', 12);
-        ctx.scene.time.delayedCall(140, () => {
+        ctx.scene.time.delayedCall(Math.round(dur * 450), () => {
           if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
           const p = ctx.getPlayerPos();
           ctx.vfx.spawnAdditiveRing(p.x, p.y - 4, isCombo ? def.radius * 1.25 : def.radius, def.colorPrimary, def.colorSecondary, 360);

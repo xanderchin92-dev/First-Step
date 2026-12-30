@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ITEM_BY_ID } from '../data/items';
 import { gameStore } from '../state/GameStore';
 import { eventBus } from '../state/EventBus';
 import { VfxManager } from './VfxManager';
@@ -25,6 +26,7 @@ interface PendingTwoStepCombo {
   getTargets: () => CombatTarget[];
   hitFrame3Fired: boolean;
   hitFrame5Fired: boolean;
+  hitBonus3rdFired: boolean;
 }
 
 /**
@@ -44,11 +46,19 @@ export class CombatSystem {
 
   public attackTimer = 0;
   public slashAnimTimer = 0;
-  public readonly attackAnimDuration = 0.42; // 6 frames @ ~14.3 FPS
+  public attackAnimDuration = 0.76; // Synced dynamically to rebalanced (-30%) attack speed + Blade Tempo talent
   public hitstopTimer = 0;
   public aegisTimer = 0;
   public potionCooldown = 0;
+  public contactDamageCooldown = 0;
   public lockedTarget: CombatTarget | null = null;
+
+  // Hero Talent Lv.3 Mastery runtime state:
+  private basicHitCounter = 0; // Spellblade Focus: +1 MP every 3rd landed basic hit
+  public riposteTimer = 0; // Precision Riposte: +25% bonus next hit/skill
+  private riposteCd = 0;
+  public secondWindTimer = 0; // Second Wind: 20% damage reduction for 2s below 30% HP
+  private secondWindCd = 0;
 
   private mpRegenAccum = 0;
   private pendingCombo: PendingTwoStepCombo | null = null;
@@ -139,16 +149,30 @@ export class CombatSystem {
       this.slashAnimTimer = Math.max(0, this.slashAnimTimer - dtSec);
       const prog = this.attackAnimProgress;
 
-      // Strict hitbox #1 on Frame 3 (progress >= 2/6 = 0.333): Forward Cyan Crescent Slash!
-      if (this.pendingCombo && !this.pendingCombo.hitFrame3Fired && prog >= 2 / 6) {
+      // Hitbox #1 on Frame 3 (progress >= 0.28): Snappy forward cyan crescent slash
+      if (this.pendingCombo && !this.pendingCombo.hitFrame3Fired && prog >= 0.28) {
         this.pendingCombo.hitFrame3Fired = true;
         this.resolveComboStrike(this.pendingCombo, 'forward');
       }
 
-      // Strict hitbox #2 on Frame 5 (progress >= 4/6 = 0.667): Downward Heavy Strike!
-      if (this.pendingCombo && !this.pendingCombo.hitFrame5Fired && prog >= 4 / 6) {
+      // Hitbox #2 on Frame 5 (progress >= 0.68): Slower, weightier downward heavy strike!
+      if (this.pendingCombo && !this.pendingCombo.hitFrame5Fired && prog >= 0.68) {
         this.pendingCombo.hitFrame5Fired = true;
         this.resolveComboStrike(this.pendingCombo, 'heavy');
+        if (!gameStore.getStats().tripleNormalHitUnlocked) {
+          this.pendingCombo = null;
+        }
+      }
+
+      // Hitbox #3 (Blade Tempo Lv.3 Mastery — Triple-Strike Finisher at progress >= 0.90!)
+      if (
+        this.pendingCombo &&
+        this.pendingCombo.hitFrame5Fired &&
+        !this.pendingCombo.hitBonus3rdFired &&
+        prog >= 0.9
+      ) {
+        this.pendingCombo.hitBonus3rdFired = true;
+        this.resolveComboStrike(this.pendingCombo, 'triple');
         this.pendingCombo = null;
       }
     } else if (this.pendingCombo) {
@@ -157,6 +181,13 @@ export class CombatSystem {
 
     if (this.aegisTimer > 0) this.aegisTimer = Math.max(0, this.aegisTimer - dtSec);
     if (this.potionCooldown > 0) this.potionCooldown = Math.max(0, this.potionCooldown - dtSec);
+    if (this.contactDamageCooldown > 0) {
+      this.contactDamageCooldown = Math.max(0, this.contactDamageCooldown - dtSec);
+    }
+    if (this.riposteTimer > 0) this.riposteTimer = Math.max(0, this.riposteTimer - dtSec);
+    if (this.riposteCd > 0) this.riposteCd = Math.max(0, this.riposteCd - dtSec);
+    if (this.secondWindTimer > 0) this.secondWindTimer = Math.max(0, this.secondWindTimer - dtSec);
+    if (this.secondWindCd > 0) this.secondWindCd = Math.max(0, this.secondWindCd - dtSec);
 
     // Deliberate natural MP regeneration
     const stats = gameStore.getStats();
@@ -169,6 +200,22 @@ export class CombatSystem {
       }
     }
     return false;
+  }
+
+  public triggerPrecisionRiposte(playerX: number, playerY: number): void {
+    if (this.riposteCd > 0) return;
+    this.riposteTimer = 3.0;
+    this.riposteCd = 5.0;
+    this.vfx.spawnFloatingText(playerX, playerY - 24, 'RIPOSTE +25%!', '#d9a6ff', 10);
+    this.vfx.spawnAdditiveRing(playerX, playerY - 8, 28, 0xc87dff, 0xffffff, 220);
+  }
+
+  public consumeRiposteMultiplier(): number {
+    if (this.riposteTimer > 0) {
+      this.riposteTimer = 0;
+      return 1.25;
+    }
+    return 1.0;
   }
 
   public triggerHitstop(durationSec = 0.04): void {
@@ -207,12 +254,14 @@ export class CombatSystem {
       : facingAngle;
 
     const stats = gameStore.getStats();
+    // Dynamically match swing duration to rebalanced attack speed (30% slower base + Blade Tempo bonus)
+    this.attackAnimDuration = Math.max(0.46, Math.min(0.84, stats.attackInterval * 0.92));
     this.attackTimer = Math.max(this.attackAnimDuration + 0.04, stats.attackInterval);
     this.slashAnimTimer = this.attackAnimDuration;
 
     eventBus.emit('audio:play', 'swing');
 
-    // Queue dual hitboxes strictly for Frame 3 (forward slash) & Frame 5 (heavy downward strike)
+    // Queue hitboxes for Frame 3 (forward), Frame 5 (heavy), & Blade Tempo Lv.3 Bonus 3rd Slash
     this.pendingCombo = {
       aimAngle,
       reach,
@@ -220,64 +269,86 @@ export class CombatSystem {
       getTargets: () => targets,
       hitFrame3Fired: false,
       hitFrame5Fired: false,
+      hitBonus3rdFired: false,
     };
 
     return { attacked: true, aimAngle };
   }
 
-  private resolveComboStrike(combo: PendingTwoStepCombo, phase: 'forward' | 'heavy'): void {
+  private resolveComboStrike(combo: PendingTwoStepCombo, phase: 'forward' | 'heavy' | 'triple'): void {
     const stats = gameStore.getStats();
     const { x: playerX, y: playerY } = combo.getPlayerPos();
     const { aimAngle, reach } = combo;
     const isHeavy = phase === 'heavy';
+    const isTriple = phase === 'triple';
 
-    if (isHeavy) {
+    if (isHeavy || isTriple) {
       eventBus.emit('audio:play', 'swing');
     }
 
-    // Layered glowing cyan crescent arc matching Row 3 Frame 3 (horizontal) & Frame 5 (heavy downward)
+    // Layered glowing cyan crescent arc matching Row 3 strikes + golden-cyan Blade Tempo Lv.3 3rd finisher
     this.vfx.spawnCrescentSlash(
-      playerX + Math.cos(aimAngle) * (isHeavy ? 18 : 14),
+      playerX + Math.cos(aimAngle) * (isTriple ? 22 : isHeavy ? 18 : 14),
       playerY - (isHeavy ? 10 : 14) + Math.sin(aimAngle) * 10,
-      aimAngle + (isHeavy ? 0.25 : 0),
-      isHeavy ? 42 : 36,
-      isHeavy ? 2.0 : 1.65,
-      isHeavy ? 0x3ae2ff : 0x4de8ff,
-      isHeavy ? 0xd9ffff : 0xa6ffff,
-      isHeavy ? 190 : 155,
-      isHeavy ? 9 : 7
+      aimAngle + (isTriple ? -0.35 : isHeavy ? 0.25 : 0),
+      isTriple ? 44 : isHeavy ? 42 : 36,
+      isTriple ? 2.15 : isHeavy ? 2.0 : 1.65,
+      isTriple ? 0xffd25e : isHeavy ? 0x3ae2ff : 0x4de8ff,
+      isTriple ? 0xffffff : isHeavy ? 0xd9ffff : 0xa6ffff,
+      isTriple ? 210 : isHeavy ? 190 : 155,
+      isTriple ? 10 : isHeavy ? 9 : 7
     );
 
     let hitAny = false;
     let hadCrit = false;
+    let riposteMult = 1.0;
 
     for (const t of combo.getTargets()) {
       if (!t.alive) continue;
       const dx = t.x - playerX;
       const dy = t.y - playerY;
       const dist = Math.hypot(dx, dy) - t.radius;
-      if (dist > reach + (isHeavy ? 14 : 10)) continue;
+      if (dist > reach + (isTriple ? 16 : isHeavy ? 14 : 10)) continue;
 
       const angToTarget = Math.atan2(dy, dx);
       const diff = Math.abs(Phaser.Math.Angle.Wrap(angToTarget - aimAngle));
       if (diff <= 1.32 || dist < 24) {
-        const isCrit = Math.random() < stats.critChance + (isHeavy ? 0.08 : 0);
-        const mult = isHeavy ? 0.68 : 0.56;
+        if (!hitAny) {
+          riposteMult = this.consumeRiposteMultiplier();
+        }
+        const isCrit = Math.random() < stats.critChance + (isHeavy ? 0.08 : isTriple ? 0.12 : 0);
+        const mult = isTriple ? 0.45 : isHeavy ? 0.68 : 0.56;
         const dmg = Math.max(
           1,
-          Math.round(stats.att * mult * (0.94 + Math.random() * 0.14) * (isCrit ? 1.65 : 1))
+          Math.round(stats.att * mult * riposteMult * (0.94 + Math.random() * 0.14) * (isCrit ? 1.65 : 1))
         );
         const nx = dist > 0.1 ? dx / Math.hypot(dx, dy) : Math.cos(aimAngle);
         const ny = dist > 0.1 ? dy / Math.hypot(dx, dy) : Math.sin(aimAngle);
-        const kb = isHeavy ? 26 : 14;
+        const kb = isTriple ? 20 : isHeavy ? 26 : 14;
         t.takeDamage(dmg, isCrit, nx * kb, ny * kb);
-        this.vfx.spawnHitSparks(t.x, t.y - 14, isCrit ? 0xffe466 : 0x7df5ff, isCrit ? 10 : 7);
+        this.vfx.spawnHitSparks(
+          t.x,
+          t.y - 14,
+          isCrit || isTriple ? 0xffe466 : 0x7df5ff,
+          isCrit ? 10 : 7
+        );
         hitAny = true;
         if (isCrit) hadCrit = true;
       }
     }
 
     if (hitAny) {
+      // Arcane Siphon Lv.3 Mastery — Spellblade Focus: every 3rd landed basic hit restores +1 MP!
+      if (stats.spellbladeFocusUnlocked) {
+        this.basicHitCounter++;
+        if (this.basicHitCounter >= 3) {
+          this.basicHitCounter = 0;
+          if (gameStore.hud.mp < stats.maxMp) {
+            gameStore.hud.mp = Math.min(stats.maxMp, gameStore.hud.mp + 1);
+            this.vfx.spawnFloatingText(playerX, playerY - 22, '+1 MP', '#62d9ff', 9);
+          }
+        }
+      }
       eventBus.emit('audio:play', hadCrit ? 'crit' : 'hit');
       this.triggerHitstop(hadCrit ? 0.036 : isHeavy ? 0.026 : 0.018);
       // Reduced attack screen shake by 60% for crisp, comfortable feedback
@@ -304,8 +375,24 @@ export class CombatSystem {
     if (this.aegisTimer > 0) {
       dmg = Math.max(1, Math.round(dmg * 0.65));
     }
+    if (this.secondWindTimer > 0) {
+      dmg = Math.max(1, Math.round(dmg * 0.8));
+    }
 
     gameStore.hud.hp = Math.max(0, gameStore.hud.hp - dmg);
+    // Iron Resolve Lv.3 Mastery — Second Wind: grants 2s of 20% damage mitigation if dropped below 30% HP (20s CD)
+    if (
+      stats.secondWindUnlocked &&
+      this.secondWindCd <= 0 &&
+      gameStore.hud.hp > 0 &&
+      gameStore.hud.hp <= stats.maxHp * 0.3
+    ) {
+      this.secondWindTimer = 2.0;
+      this.secondWindCd = 20.0;
+      this.vfx.spawnAdditiveRing(playerX, playerY - 8, 36, 0xff7373, 0xffe0a3, 300);
+      this.vfx.spawnFloatingText(playerX, playerY - 26, 'SECOND WIND!', '#ffb3b3', 10);
+    }
+
     this.vfx.spawnSporeBurst(playerX, playerY - 14, 0.72);
     this.vfx.spawnFloatingText(playerX, playerY - 16, `-${dmg}`, '#ff6b6b', 12);
     this.camera.shake(125, 0.007);
@@ -320,46 +407,55 @@ export class CombatSystem {
     return false;
   }
 
-  public useQuickPotion(playerX: number, playerY: number): boolean {
+  /**
+   * Escalating body-touch contact damage when colliding with an alive monster:
+   * - Barrier 1 (zoneIndex 0): light non-deadly touch (36% ATT normal, 45% ATT boss)
+   * - Barrier 2 (zoneIndex 1): increased contact danger (56% ATT normal, 82% ATT boss/elite!)
+   * - Barrier 3+ (zoneIndex >= 2): punishing contact danger (68% ATT normal, 100% ATT boss/elite!)
+   */
+  public dealContactDamage(
+    monsterAtt: number,
+    playerX: number,
+    playerY: number,
+    isInvulnerable: boolean,
+    isElite = false,
+    zoneIndex = 0
+  ): boolean {
+    if (isInvulnerable || this.contactDamageCooldown > 0) return false;
+    this.contactDamageCooldown = 0.85;
+    let ratio = 0.36;
+    if (zoneIndex >= 2) {
+      ratio = isElite ? 1.0 : 0.68;
+    } else if (zoneIndex === 1) {
+      ratio = isElite ? 0.82 : 0.56;
+    } else {
+      ratio = isElite ? 0.45 : 0.36;
+    }
+    const rawContact = Math.max(2, Math.round(monsterAtt * ratio));
+    return this.dealPlayerDamage(rawContact, playerX, playerY, false);
+  }
+
+  public useQuickPotion(playerX: number, playerY: number, slotIndex = 0): boolean {
     if (this.potionCooldown > 0) return false;
     const inv = gameStore.save.inventory;
-    const stats = gameStore.getStats();
-    const needsHp = gameStore.hud.hp < stats.maxHp;
-    const needsMp = gameStore.hud.mp < stats.maxMp;
+    const slots = gameStore.save.equippedPotions ?? ['hp_potion', 'mp_potion'];
+    const keyLabel = slotIndex === 1 ? 'R' : 'Q';
+    const assignedId = slots[slotIndex] ?? null;
 
-    const hpItemId =
-      (inv.hp_potion ?? 0) > 0
-        ? 'hp_potion'
-        : (inv.greater_hp_potion ?? 0) > 0
-          ? 'greater_hp_potion'
-          : null;
-    const mpItemId = (inv.mp_potion ?? 0) > 0 ? 'mp_potion' : null;
-
-    if (!hpItemId && !mpItemId) {
-      gameStore.pushToast('No potions in Satchel! Visit Mirella.', 'crimson');
+    if (!assignedId) {
+      gameStore.pushToast(`Potion slot ${keyLabel} is empty! Assign one in Satchel.`, 'sky');
       return false;
     }
 
-    // Prioritize HP potion when HP is missing, then MP potion when MP is missing.
-    let itemId: string | null = null;
-    if (needsHp && hpItemId) {
-      itemId = hpItemId;
-    } else if (needsMp && mpItemId) {
-      itemId = mpItemId;
-    } else if (needsHp && !hpItemId && mpItemId) {
-      gameStore.pushToast('No HP potions left! (Only MP potion remaining)', 'crimson');
-      return false;
-    } else if (needsMp && !mpItemId && hpItemId) {
-      gameStore.pushToast('No MP potions left! (HP is already full)', 'sky');
-      return false;
-    } else {
-      gameStore.pushToast('HP & MP are already full!', 'sky');
+    if ((inv[assignedId] ?? 0) <= 0) {
+      const name = ITEM_BY_ID[assignedId]?.name ?? assignedId;
+      gameStore.pushToast(`No ${name} left! Assign another in Satchel or visit Mirella.`, 'crimson');
       return false;
     }
 
-    if (gameStore.consumeItem(itemId)) {
-      this.potionCooldown = 1.2;
-      const isMp = itemId === 'mp_potion';
+    if (gameStore.consumeItem(assignedId)) {
+      this.potionCooldown = 1.1;
+      const isMp = assignedId === 'mp_potion';
       this.vfx.spawnAdditiveRing(
         playerX,
         playerY,

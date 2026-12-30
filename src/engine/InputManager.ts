@@ -74,7 +74,8 @@ class InputManager {
     if (!wasDown) {
       if (code === 'Space') eventBus.emit('player:dodge');
       else if (code === 'KeyE') eventBus.emit('player:interact');
-      else if (code === 'KeyQ') eventBus.emit('player:usePotion');
+      else if (code === 'KeyQ') eventBus.emit('player:usePotion', 0);
+      else if (code === 'KeyR') eventBus.emit('player:usePotion', 1);
       else if (code === 'Digit1') eventBus.emit('player:skill', 0);
       else if (code === 'Digit2') eventBus.emit('player:skill', 1);
       else if (code === 'Digit3') eventBus.emit('player:skill', 2);

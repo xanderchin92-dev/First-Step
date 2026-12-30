@@ -18,6 +18,10 @@ export class DodgeSystem {
   public dirX = 0;
   public dirY = 1;
 
+  // Swiftfoot Stride Lv.3 — Double Dodge chain state (2 consecutive dodges before full CD!)
+  public chainWindow = 0;
+  private chainReady = false;
+
   private ghostTimer = 0;
   private trailPrevX = 0;
   private trailPrevY = 0;
@@ -37,9 +41,19 @@ export class DodgeSystem {
     return Math.max(0, Math.min(1, 1 - this.activeTimer / this.duration));
   }
 
-  public trigger(moveX: number, moveY: number, facingAngle: number): boolean {
-    if (this.cooldown > 0 || this.activeTimer > 0) return false;
+  public trigger(
+    moveX: number,
+    moveY: number,
+    facingAngle: number,
+    hasNearbyEnemy = false,
+    onCloseDodge?: () => void
+  ): boolean {
+    if (this.activeTimer > 0) return false;
     const stats = gameStore.getStats();
+
+    // Allow 2nd consecutive dodge while Double Dodge chain window is active!
+    const usingChainDodge = this.chainReady && this.chainWindow > 0;
+    if (!usingChainDodge && this.cooldown > 0) return false;
 
     if (Math.hypot(moveX, moveY) > 0.1) {
       const len = Math.hypot(moveX, moveY);
@@ -52,11 +66,27 @@ export class DodgeSystem {
 
     this.activeTimer = this.duration;
     this.invulnTimer = 0.38;
-    this.cooldown = stats.dodgeCooldown;
+
+    if (stats.doubleDodgeUnlocked && !usingChainDodge) {
+      // First dodge of Double Dodge: open 1.45s chain window for a 2nd instant dodge!
+      this.chainReady = true;
+      this.chainWindow = 1.45;
+      this.cooldown = 0;
+    } else {
+      // Single dodge OR 2nd dodge of Double Dodge: enter full dodge cooldown!
+      this.chainReady = false;
+      this.chainWindow = 0;
+      this.cooldown = stats.dodgeCooldown;
+    }
+
     this.ghostTimer = 0;
     this.hasTrailAnchor = false;
     this.didSpawnLaunch = false;
     eventBus.emit('audio:play', 'dodge');
+
+    if (hasNearbyEnemy && stats.precisionRiposteUnlocked && onCloseDodge) {
+      onCloseDodge();
+    }
     return true;
   }
 
@@ -150,6 +180,15 @@ export class DodgeSystem {
   ): { vx: number; vy: number } | null {
     if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dtSec);
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dtSec);
+    if (this.chainReady && this.chainWindow > 0) {
+      this.chainWindow = Math.max(0, this.chainWindow - dtSec);
+      if (this.chainWindow <= 0 && this.activeTimer <= 0) {
+        // Double Dodge chain window expired unused -> enter remaining dodge cooldown cleanly
+        this.chainReady = false;
+        const stats = gameStore.getStats();
+        this.cooldown = Math.max(0.6, Number((stats.dodgeCooldown - 1.15).toFixed(2)));
+      }
+    }
 
     if (this.activeTimer > 0) {
       if (!this.didSpawnLaunch) {

@@ -9,8 +9,10 @@ export function createInitialSaveState(): SaveState {
     level: 1,
     exp: 0,
     ap: 0,
-    sp: 2, // Start with 2 SP so Raseo can immediately learn/rank skills with Tiffany!
+    sp: 1, // 1 SP at start & +1 SP per level up
+    tp: 1, // 1 Talent Point at start & +1 TP per level up
     apAllocated: { hp: 0, att: 0, mp: 0, spd: 0 },
+    talentRanks: {},
     gold: 45,
     currentHp: 50,
     currentMp: 10,
@@ -18,6 +20,7 @@ export function createInitialSaveState(): SaveState {
       whirlwind_slash: 1,
     },
     equippedSkills: ['whirlwind_slash', null, null, null],
+    equippedPotions: ['hp_potion', 'mp_potion'],
     unlockedPets: [],
     activePets: [],
     ownedGear: [],
@@ -54,10 +57,14 @@ export function loadSaveState(): SaveState {
     if (!raw) return createInitialSaveState();
     const parsed = JSON.parse(raw) as Partial<SaveState>;
     const base = createInitialSaveState();
+    const migratedTp =
+      typeof parsed.tp === 'number' ? parsed.tp : Math.max(1, (parsed.level ?? 1));
     return {
       ...base,
       ...parsed,
+      tp: migratedTp,
       apAllocated: { ...base.apAllocated, ...(parsed.apAllocated ?? {}) },
+      talentRanks: { ...(parsed.talentRanks ?? {}) },
       campUpgrades: { ...base.campUpgrades, ...(parsed.campUpgrades ?? {}) },
       quests: {
         counts: { ...(parsed.quests?.counts ?? {}) },
@@ -68,6 +75,10 @@ export function loadSaveState(): SaveState {
         Array.isArray(parsed.equippedSkills) && parsed.equippedSkills.length === 4
           ? parsed.equippedSkills
           : base.equippedSkills,
+      equippedPotions:
+        Array.isArray(parsed.equippedPotions) && parsed.equippedPotions.length === 2
+          ? parsed.equippedPotions
+          : base.equippedPotions,
     };
   } catch {
     return createInitialSaveState();

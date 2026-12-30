@@ -592,7 +592,7 @@ export function buildEnvironmentTextures(scene: Phaser.Scene): void {
     registerCanvasTexture(scene, 'glow_radial', p.canvas);
   }
 
-  // Soft borderless angled dark-slate drop shadow rgba(15, 22, 38, 0.45) skewed slightly down-left (ZERO clipped edges!)
+  // Soft borderless angled dark-slate drop shadow rgba(15, 22, 38, 0.35) skewed slightly down-left (ZERO clipped edges!)
   {
     const p = new PixelCanvas(64, 32);
     p.ctx.save();
@@ -600,8 +600,8 @@ export function buildEnvironmentTextures(scene: Phaser.Scene): void {
     p.ctx.transform(1, 0, -0.32, 1, 0, 0);
     p.ctx.scale(22, 10);
     const grad = p.ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
-    grad.addColorStop(0, 'rgba(15, 22, 38, 0.45)');
-    grad.addColorStop(0.55, 'rgba(15, 22, 38, 0.24)');
+    grad.addColorStop(0, 'rgba(15, 22, 38, 0.35)');
+    grad.addColorStop(0.55, 'rgba(15, 22, 38, 0.18)');
     grad.addColorStop(1, 'rgba(15, 22, 38, 0)');
     p.ctx.fillStyle = grad;
     p.ctx.beginPath();

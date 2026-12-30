@@ -15,6 +15,7 @@ export interface MonsterUpdateContext {
   getPlayerPos: () => { x: number; y: number };
   collision: CollisionSystem;
   onHitPlayer: (dmg: number) => void;
+  onBodyTouch?: (monsterAtt: number, isElite: boolean, zoneIndex: number) => void;
 }
 
 /**
@@ -39,6 +40,7 @@ export class MonsterEntity implements CombatTarget {
   protected vfx: VfxManager;
   protected telegraphs: TelegraphRenderer;
   protected loot: LootSystem;
+  protected collision?: CollisionSystem;
 
   protected sprite: Phaser.GameObjects.Image;
   protected shadow: Phaser.GameObjects.Image | null = null;
@@ -93,6 +95,7 @@ export class MonsterEntity implements CombatTarget {
       overgrown_warden: { key: 'world_mob_forest_brute', scale: 1.06, shadowW: 1.18, shadowH: 0.7 },
       ruins_beetle: { key: 'world_mob_ruin_beetle', scale: 0.78, shadowW: 0.78, shadowH: 0.48 },
       spore_wisp: { key: 'world_mob_ruin_beetle', scale: 0.7, shadowW: 0.68, shadowH: 0.42 },
+      verdant_arcanist: { key: 'world_mob_ruin_beetle', scale: 0.96, shadowW: 0.98, shadowH: 0.58 },
       bramble_imp: { key: 'world_mob_bramble_beast', scale: 0.72, shadowW: 0.82, shadowH: 0.48 },
       root_stalker: { key: 'world_mob_bramble_beast', scale: 0.84, shadowW: 0.94, shadowH: 0.54 },
       canopy_hopper: { key: 'world_mob_bramble_beast', scale: 0.76, shadowW: 0.86, shadowH: 0.5 },
@@ -157,8 +160,17 @@ export class MonsterEntity implements CombatTarget {
     this.sprite.setTintFill(0xffffff);
 
     const kbResist = this.def.isElite ? 0.3 : 1.0;
-    this.x += knockX * kbResist * 0.45;
-    this.y += knockY * kbResist * 0.45;
+    const kx = knockX * kbResist * 0.45;
+    const ky = knockY * kbResist * 0.45;
+    // CRITICAL FIX: Resolve knockback through CollisionSystem so monsters NEVER get pushed into walls/out of map!
+    if (this.collision) {
+      const moved = this.collision.moveCircle(this.x, this.y, kx, ky, this.radius);
+      this.x = moved.x;
+      this.y = moved.y;
+    } else {
+      this.x += kx;
+      this.y += ky;
+    }
 
     // Pixelated impact sparks + green spore feedback on damage (and warm amber/gold crit callouts)
     this.vfx.spawnHitSparks(this.x, this.y - 16, isCrit ? 0xffe466 : 0x6ef2ff, isCrit ? 9 : 6);
@@ -229,6 +241,7 @@ export class MonsterEntity implements CombatTarget {
 
   public update(ctx: MonsterUpdateContext): void {
     if (!this.alive || !this.sprite || !this.sprite.active || !this.sprite.scene) return;
+    this.collision = ctx.collision;
 
     this.animClock += ctx.dtSec;
     this.attackCooldown = Math.max(0, this.attackCooldown - ctx.dtSec);
@@ -264,11 +277,22 @@ export class MonsterEntity implements CombatTarget {
     const dy = targetY - this.y;
     const dist = Math.hypot(dx, dy);
 
+    // Body-touch contact damage when Raseo collides with an alive monster's body
+    // (scales sharply from Barrier 2 onward, especially from Elites/Bosses!)
+    const distToPlayer = Math.hypot(ctx.playerX - this.x, ctx.playerY - this.y);
+    if (distToPlayer <= this.radius + 9 && ctx.onBodyTouch) {
+      ctx.onBodyTouch(this.def.att, this.def.isElite, this.zoneIndex);
+    }
+
     // Don't move while winding up a telegraph
     if (!this.activeTelegraph) {
-      const aggroRange = this.def.isElite ? 270 : 210;
+      const aggroRange = this.def.isElite ? 285 : 210;
+      const effectiveAttackRange =
+        this.def.isElite && this.zoneIndex >= 1
+          ? Math.max(this.def.attackRange, 185)
+          : this.def.attackRange;
       if (dist <= aggroRange) {
-        if (dist > this.def.attackRange * 0.86) {
+        if (dist > effectiveAttackRange * 0.86) {
           const spd = this.def.spd * this.slowFactor;
           const next = ctx.collision.moveCircle(
             this.x,

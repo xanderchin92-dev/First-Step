@@ -27,6 +27,7 @@ export interface GeneratedSpawn {
   y: number;
   zoneIndex: number;
   isElite: boolean;
+  unlocksBarrier?: boolean;
 }
 
 export interface GeneratedBarrier {
@@ -223,8 +224,8 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
       const treasureRoom = bossCandidates.find((r) => r !== bossRoom)!;
       treasureRoom.role = 'treasure';
 
-      // Connect East Room to Zone Barrier Exit
-      carveTunnel(eastRoom.cx, eastRoom.cy, ox + zoneW - 2, gateY, 3, true);
+      // Connect East Room to Zone Barrier Exit (bend vertically INSIDE eastRoom, stopping 2 tiles before barrier wall!)
+      carveTunnel(eastRoom.cx, eastRoom.cy, ox + zoneW - 4, gateY, 3, false);
     } else if (complexity === 2) {
       // === BARRIER 2 (MEDIUM): 7 Interconnected Rooms, Dogleg Tunnels & Hidden Vaults ===
       const nwRoom = makeRoom(`z${z}_nw`, z, ox + 4 + jitter(1), 3, 6, 5, 'skirmish');
@@ -262,8 +263,8 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
       treasCandidates[0].role = 'treasure';
       treasCandidates[1].role = 'treasure';
 
-      // Connect Eastern Spine to Barrier / Exit
-      carveTunnel(neRoom.cx, gateY, ox + zoneW - 2, gateY, 3, true);
+      // Connect Eastern Spine to Barrier / Exit (stopping 2 tiles west of barrier bulkhead)
+      carveTunnel(neRoom.cx, gateY, ox + zoneW - 4, gateY, 3, false);
     } else {
       // === BARRIER 3 (COMPLICATED LABYRINTH): 9 Rooms, Winding Maze Tunnels, False Turns & Hidden Sanctum ===
       const rNW = makeRoom(`z${z}_nw`, z, ox + 3, 3, 6, 5, 'skirmish');
@@ -317,10 +318,11 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
       treasPool[1].role = 'treasure';
 
       // Connect Eastern Central Chamber to Final Victory Portal room
-      carveTunnel(rCE.cx, rCE.cy, ox + zoneW - 2, gateY, 3, true);
+      carveTunnel(rCE.cx, rCE.cy, ox + zoneW - 4, gateY, 3, false);
     }
 
     // === POPULATE ROOMS WITH MONSTERS, HIDDEN ELITE BOSS, CHESTS & VEINS ===
+    let extraBarrier3RangedElitePlaced = false;
     for (const room of zoneRooms) {
       const rx = (room.cx + 0.5) * DUNGEON_TILE;
       const ry = (room.cy + 0.5) * DUNGEON_TILE;
@@ -335,17 +337,37 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
           y: ry,
           zoneIndex: z,
           isElite: true,
+          unlocksBarrier: true,
         });
-        // 1–2 honor-guard regular monsters flanking the boss room
-        const guards = complexity >= 2 ? 2 : 1;
-        for (let g = 0; g < guards; g++) {
+        // Barrier 3 Boss Room: also station a Ranged Elite (Verdant Spore Archon) alongside the final boss!
+        if (dungeonId === 'mossveil_ruins' && z === 2) {
+          spawns.push({
+            monsterId: 'verdant_arcanist',
+            x: rx + 54,
+            y: ry - 26,
+            zoneIndex: z,
+            isElite: true,
+            unlocksBarrier: true,
+          });
           spawns.push({
             monsterId: pick(phase.monsters),
-            x: rx + (g === 0 ? -48 : 48),
-            y: ry + (g === 0 ? 28 : -24),
+            x: rx - 50,
+            y: ry + 26,
             zoneIndex: z,
             isElite: false,
           });
+        } else {
+          // 1–2 honor-guard regular monsters flanking the boss room
+          const guards = complexity >= 2 ? 2 : 1;
+          for (let g = 0; g < guards; g++) {
+            spawns.push({
+              monsterId: pick(phase.monsters),
+              x: rx + (g === 0 ? -48 : 48),
+              y: ry + (g === 0 ? 28 : -24),
+              zoneIndex: z,
+              isElite: false,
+            });
+          }
         }
       } else if (room.role === 'treasure') {
         chests.push({
@@ -376,6 +398,18 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
           });
         }
       } else {
+        // Barrier 3: Add an extra roaming Ranged Elite (Verdant Spore Archon) in one labyrinth skirmish chamber!
+        if (dungeonId === 'mossveil_ruins' && z === 2 && !extraBarrier3RangedElitePlaced) {
+          extraBarrier3RangedElitePlaced = true;
+          spawns.push({
+            monsterId: 'verdant_arcanist',
+            x: rx,
+            y: ry,
+            zoneIndex: z,
+            isElite: true,
+            unlocksBarrier: false,
+          });
+        }
         // Skirmish room: 2–3 randomized monsters + occasional resource vein
         const count = complexity === 1 ? 2 : Math.random() > 0.45 ? 3 : 2;
         for (let m = 0; m < count; m++) {
@@ -404,7 +438,14 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
     // === ARCANE BARRIER PASSAGE BETWEEN ZONES (OR VICTORY PORTAL IN FINAL ZONE) ===
     if (z < zoneCount - 1) {
       const gateX = ox + zoneW - 2;
-      carveRect(gateX - 1, gateY - 1, 5, 3);
+      // CRITICAL FIX: Seal the entire vertical divider bulkhead across ALL rows at gateX & gateX+1
+      // so NO tunnel or room jitter can ever create a bypass hole above or below the barrier!
+      for (let y = 0; y < rows; y++) {
+        grid[y][gateX] = 1;
+        if (gateX + 1 < cols) grid[y][gateX + 1] = 1;
+      }
+      // Open ONLY the exact 3-tile central doorway (y = gateY-1 .. gateY+1) sealed 100% by the barrier!
+      carveRect(gateX - 2, gateY - 1, 6, 3);
       barriers.push({
         zoneIndex: z,
         tileX: gateX,

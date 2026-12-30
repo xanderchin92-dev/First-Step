@@ -9,7 +9,7 @@ export interface GameEvents {
   'toast:show': Omit<ToastMessage, 'id'>;
   'scene:enterDungeon': { dungeonId: DungeonId };
   'scene:returnVillage': void;
-  'player:usePotion': void;
+  'player:usePotion': number; // slot 0 = Q, slot 1 = R
   'player:interact': void;
   'player:dodge': void;
   'player:skill': number; // slot 0..3

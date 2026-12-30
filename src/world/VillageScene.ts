@@ -565,8 +565,8 @@ export class VillageScene extends Phaser.Scene {
           onSkillAnim: (id, combo, ang, dur) => this.player.triggerSkillAnim(id, combo, ang, dur),
         });
       }),
-      eventBus.on('player:usePotion', () => {
-        if (this.scene.isActive()) this.combat.useQuickPotion(this.player.x, this.player.y);
+      eventBus.on('player:usePotion', (slot) => {
+        if (this.scene.isActive()) this.combat.useQuickPotion(this.player.x, this.player.y, slot);
       }),
       eventBus.on('state:changed', () => {
         if (this.scene.isActive()) this.pendingPetRebuild = true;

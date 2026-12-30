@@ -11,9 +11,17 @@ import {
   SaveState,
   SkillId,
   StatKey,
+  TalentId,
   ToastMessage,
 } from '../data/types';
-import { AP_PER_LEVEL, computePlayerStats, expForNextLevel, SP_PER_LEVEL } from '../data/stats';
+import {
+  AP_PER_LEVEL,
+  computePlayerStats,
+  expForNextLevel,
+  SP_PER_LEVEL,
+  TP_PER_LEVEL,
+} from '../data/stats';
+import { TALENT_BY_ID } from '../data/talents';
 import { meetsSkillApRequirements, SKILL_BY_ID } from '../data/skills';
 import { PET_BY_ID } from '../data/pets';
 import { GEAR_BY_ID } from '../data/gear';
@@ -117,7 +125,8 @@ class GameStore {
     return computePlayerStats(
       this.save.apAllocated,
       this.save.equippedGear,
-      this.save.campUpgrades
+      this.save.campUpgrades,
+      this.save.talentRanks
     );
   }
 
@@ -255,6 +264,7 @@ class GameStore {
       this.save.level += 1;
       this.save.ap += AP_PER_LEVEL;
       this.save.sp += SP_PER_LEVEL;
+      this.save.tp = (this.save.tp ?? 0) + TP_PER_LEVEL;
       leveledUp = true;
     }
     if (leveledUp) {
@@ -262,7 +272,7 @@ class GameStore {
       this.hud.hp = stats.maxHp;
       this.hud.mp = stats.maxMp;
       this.pushToast(
-        `Level Up! Lv.${this.save.level} (+${AP_PER_LEVEL} AP, +${SP_PER_LEVEL} SP)`,
+        `Level Up! Lv.${this.save.level} (+${AP_PER_LEVEL} AP, +${SP_PER_LEVEL} SP, +${TP_PER_LEVEL} TP)`,
         'gold'
       );
       eventBus.emit('audio:play', 'levelup');
@@ -281,6 +291,32 @@ class GameStore {
     eventBus.emit('audio:play', 'ui_confirm');
     this.commitSave();
     return true;
+  }
+
+  public upgradeTalent(talentId: TalentId): { ok: boolean; reason?: string } {
+    const def = TALENT_BY_ID[talentId];
+    if (!def) return { ok: false, reason: 'Unknown talent.' };
+    const currentRank = this.save.talentRanks?.[talentId] ?? 0;
+    if (currentRank >= def.maxRank) return { ok: false, reason: 'Already Max Rank (3).' };
+    if ((this.save.tp ?? 0) < 1) return { ok: false, reason: 'Need 1 TP.' };
+
+    const nextRank = currentRank + 1;
+    this.save.tp -= 1;
+    this.save.talentRanks = { ...(this.save.talentRanks ?? {}), [talentId]: nextRank };
+
+    const stats = this.getStats();
+    if (talentId === 'iron_resolve') {
+      this.hud.hp = Math.min(stats.maxHp, this.hud.hp + Math.round(stats.maxHp * 0.04));
+    }
+
+    if (nextRank === 3) {
+      this.pushToast(`${def.name} Lv.3! Mastery Unlocked: ${def.masteryName}`, 'gold');
+    } else {
+      this.pushToast(`${def.name} upgraded to Lv.${nextRank}!`, 'emerald');
+    }
+    eventBus.emit('audio:play', 'levelup');
+    this.commitSave();
+    return { ok: true };
   }
 
   public upgradeSkill(skillId: SkillId): { ok: boolean; reason?: string } {
@@ -323,6 +359,24 @@ class GameStore {
     }
     next[slotIndex] = skillId;
     this.save.equippedSkills = next;
+    eventBus.emit('audio:play', 'ui_click');
+    this.commitSave();
+  }
+
+  public equipPotionToSlot(itemId: string | null, slotIndex: 0 | 1): void {
+    if (slotIndex !== 0 && slotIndex !== 1) return;
+    const next = [
+      this.save.equippedPotions?.[0] ?? null,
+      this.save.equippedPotions?.[1] ?? null,
+    ];
+    if (itemId) {
+      const otherIdx = slotIndex === 0 ? 1 : 0;
+      if (next[otherIdx] === itemId) {
+        next[otherIdx] = next[slotIndex];
+      }
+    }
+    next[slotIndex] = itemId;
+    this.save.equippedPotions = next;
     eventBus.emit('audio:play', 'ui_click');
     this.commitSave();
   }
@@ -439,10 +493,11 @@ class GameStore {
 
     const stats = this.getStats();
     const rackBonus = 1 + (this.save.campUpgrades.drying_rack ?? 0) * 0.08;
+    const secondWindHealBonus = stats.secondWindUnlocked ? 1.15 : 1.0;
     let didRestore = false;
 
     if (item.healHp && this.hud.hp < stats.maxHp) {
-      const amount = Math.round(stats.maxHp * (item.healHp / 100) * rackBonus);
+      const amount = Math.round(stats.maxHp * (item.healHp / 100) * rackBonus * secondWindHealBonus);
       this.hud.hp = Math.min(stats.maxHp, this.hud.hp + amount);
       eventBus.emit('combat:healVfx', { amount });
       didRestore = true;

@@ -17,26 +17,46 @@ export function preloadCharacterAndBuildingAssets(scene: Phaser.Scene): void {
     });
   }
 
-  // Raseo Skill Sheets 1, 2, 3 (each 4 cols x 3 rows = 12 frames, 192x124 per frame, foot-anchored):
-  // Frames 0-1 = Base Skill, Frames 2-3 = Rank 3 Combo per row!
-  for (const idx of [1, 2, 3]) {
-    const key = `raseo_skills_${idx}`;
+  // 9 Individual Raseo Skill Sheets (each 4 cols x 2 rows = 8 frames, 192x128 per frame, halo-free & foot-anchored):
+  // Row 1 (0..3) = Base Skill (peak impact Frame 3 = index 2)
+  // Row 2 (4..7) = Rank 3 Combo (peak impact Frame 7 = index 6)
+  const individualSkills = [
+    'piercing_thrust',
+    'gale_rush',
+    'arcane_spark',
+    'aegis_pulse',
+    'tempest_flurry',
+    'meteor_cleave',
+    'phantom_blitz',
+    'astral_nova',
+    'ironclad_vigor',
+  ];
+  for (const skillId of individualSkills) {
+    const key = `raseo_skill_${skillId}`;
     if (!scene.textures.exists(key)) {
-      scene.load.spritesheet(key, `/assets/sprites/raseo/skills_sheet_${idx}.png`, {
+      scene.load.spritesheet(key, `/assets/sprites/raseo/skill_${skillId}.png`, {
         frameWidth: 192,
-        frameHeight: 124,
+        frameHeight: 128,
       });
     }
   }
 
-  // Pet Familiar Sprite Sheets 1 & 2 (each 4 cols x 3 rows = 12 frames, 96x84 per frame):
-  // Frame 0 Idle, Frame 1 Move/Fly, Frame 2 Basic Attack/Action, Frame 3 Signature Skill VFX
-  for (const idx of [1, 2]) {
-    const key = `pets_sheet_${idx}`;
+  // 6 Individual Pet Familiar Sprite Sheets (each 5 cols x 2 rows = 10 frames, 96x88 per frame, halo-free):
+  // Frames 0-1: Idle | Frames 2-5: Run/Fly cycle | Frames 6-7: Basic Attack | Frames 8-9: Signature Skill + VFX
+  const individualPets = [
+    'moss_pup',
+    'dewdrop_sprite',
+    'bramble_cub',
+    'gust_owl',
+    'acorn_ferret',
+    'spark_beetle',
+  ];
+  for (const petId of individualPets) {
+    const key = `pet_sheet_${petId}`;
     if (!scene.textures.exists(key)) {
-      scene.load.spritesheet(key, `/assets/sprites/pets/pets_sheet_${idx}.png`, {
+      scene.load.spritesheet(key, `/assets/sprites/pets/pet_${petId}.png`, {
         frameWidth: 96,
-        frameHeight: 84,
+        frameHeight: 88,
       });
     }
   }

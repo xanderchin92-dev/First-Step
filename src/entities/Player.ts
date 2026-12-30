@@ -8,26 +8,22 @@ import { CombatSystem } from '../combat/CombatSystem';
 
 interface ActiveSkillAnim {
   textureKey: string;
-  windupFrame: number;
-  impactFrame: number;
+  baseFrame: number; // 0 for Row 1 (Base Skill, frames 0..3), 4 for Row 2 (Rank 3 Combo, frames 4..7)
   timer: number;
   duration: number;
   flipLeft: boolean;
 }
 
-const SKILL_SHEET_MAP: Partial<Record<SkillId, { sheet: string; row: number }>> = {
-  // Skill Sheet 1
-  piercing_thrust: { sheet: 'raseo_skills_1', row: 0 },
-  gale_rush: { sheet: 'raseo_skills_1', row: 1 },
-  arcane_spark: { sheet: 'raseo_skills_1', row: 2 },
-  // Skill Sheet 2
-  aegis_pulse: { sheet: 'raseo_skills_2', row: 0 },
-  tempest_flurry: { sheet: 'raseo_skills_2', row: 1 },
-  meteor_cleave: { sheet: 'raseo_skills_2', row: 2 },
-  // Skill Sheet 3
-  phantom_blitz: { sheet: 'raseo_skills_3', row: 0 },
-  astral_nova: { sheet: 'raseo_skills_3', row: 1 },
-  ironclad_vigor: { sheet: 'raseo_skills_3', row: 2 },
+const INDIVIDUAL_SKILL_TEXTURES: Partial<Record<SkillId, string>> = {
+  piercing_thrust: 'raseo_skill_piercing_thrust',
+  gale_rush: 'raseo_skill_gale_rush',
+  arcane_spark: 'raseo_skill_arcane_spark',
+  aegis_pulse: 'raseo_skill_aegis_pulse',
+  tempest_flurry: 'raseo_skill_tempest_flurry',
+  meteor_cleave: 'raseo_skill_meteor_cleave',
+  phantom_blitz: 'raseo_skill_phantom_blitz',
+  astral_nova: 'raseo_skill_astral_nova',
+  ironclad_vigor: 'raseo_skill_ironclad_vigor',
 };
 
 /**
@@ -57,7 +53,7 @@ export class Player {
 
   private readonly baseScale = 0.84;
   private readonly footOriginY = 0.945;
-  private readonly skillFootOriginY = 0.855; // Matches targetFootY = 106 / 124 in skills_sheet_1..3
+  private readonly skillFootOriginY = 0.859; // Matches targetFootY = 110 / 128 in skill_<id>.png
 
   // Active dedicated skill sprite animation (Skill Sheets 1-3)
   private activeSkillAnim: ActiveSkillAnim | null = null;
@@ -114,25 +110,23 @@ export class Player {
   }
 
   /**
-   * Triggers Raseo's dedicated 2-frame skill animation from Skill Sheets 1-3
-   * (Frames 0-1 = Base Skill, Frames 2-3 = Rank 3 Combo), anchored cleanly at his feet!
+   * Triggers Raseo's dedicated 4-frame skill animation from his individual 2x4 skill sheet:
+   * - Row 1 (Frames 0..3): Base Skill (Peak Impact = Frame 3 / index 2)
+   * - Row 2 (Frames 4..7): Rank 3 Combo (Peak Impact = Frame 7 / index 6)
    */
   public triggerSkillAnim(
     skillId: SkillId,
     isCombo: boolean,
     aimAngle: number,
-    durationSec = 0.46
+    durationSec = 0.5
   ): void {
     this.setFacingFromAngle(aimAngle);
     this.combatReadyTimer = 4.0;
-    const mapping = SKILL_SHEET_MAP[skillId];
-    if (!mapping || !this.scene.textures.exists(mapping.sheet)) return;
-    const rowBase = mapping.row * 4;
-    const offset = isCombo ? 2 : 0;
+    const textureKey = INDIVIDUAL_SKILL_TEXTURES[skillId];
+    if (!textureKey || !this.scene.textures.exists(textureKey)) return;
     this.activeSkillAnim = {
-      textureKey: mapping.sheet,
-      windupFrame: rowBase + offset,
-      impactFrame: rowBase + offset + 1,
+      textureKey,
+      baseFrame: isCombo ? 4 : 0,
       timer: durationSec,
       duration: durationSec,
       flipLeft: Math.cos(aimAngle) < -0.15 ? true : Math.cos(aimAngle) > 0.15 ? false : this.facingLeft,
@@ -319,12 +313,13 @@ export class Player {
 
     if (hasSheet) {
       if (this.activeSkillAnim && this.scene.textures.exists(this.activeSkillAnim.textureKey)) {
-        // Dedicated 2-frame skill / Rank 3 combo sprite from Skill Sheets 1-3!
+        // 4-frame individual skill / Rank 3 combo sequence:
+        // Frame 0 (0.00-0.22): Wind-up | Frame 1 (0.22-0.44): Launch
+        // Frame 2 (0.44-0.76): Peak Impact (Frame 3 Base / Frame 7 Rank 3) | Frame 3 (0.76-1.00): Recovery
         const prog = 1 - this.activeSkillAnim.timer / this.activeSkillAnim.duration;
-        const frameIdx =
-          prog < 0.34 ? this.activeSkillAnim.windupFrame : this.activeSkillAnim.impactFrame;
+        const step = prog < 0.22 ? 0 : prog < 0.44 ? 1 : prog < 0.76 ? 2 : 3;
         this.sprite.setOrigin(0.5, this.skillFootOriginY);
-        this.sprite.setTexture(this.activeSkillAnim.textureKey, frameIdx);
+        this.sprite.setTexture(this.activeSkillAnim.textureKey, this.activeSkillAnim.baseFrame + step);
         flipLeft = this.activeSkillAnim.flipLeft;
       } else {
         this.sprite.setOrigin(0.5, this.footOriginY);

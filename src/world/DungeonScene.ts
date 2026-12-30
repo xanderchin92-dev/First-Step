@@ -76,6 +76,7 @@ export class DungeonScene extends Phaser.Scene {
   private pendingPetRebuild = false;
   private monsters: MonsterEntity[] = [];
   private bosses: BossEntity[] = [];
+  private zoneGateElitesRemaining: Record<number, number> = {};
   private breakables: RuntimeBreakable[] = [];
   private barriers: RuntimeBarrier[] = [];
   private chests: RuntimeChest[] = [];
@@ -575,8 +576,14 @@ export class DungeonScene extends Phaser.Scene {
   private spawnMonstersAndElites(): void {
     this.monsters = [];
     this.bosses = [];
+    this.zoneGateElitesRemaining = {};
     for (const s of this.layout.spawns) {
       if (s.isElite) {
+        const gatesBarrier = s.unlocksBarrier ?? true;
+        if (gatesBarrier) {
+          this.zoneGateElitesRemaining[s.zoneIndex] =
+            (this.zoneGateElitesRemaining[s.zoneIndex] ?? 0) + 1;
+        }
         const boss = new BossEntity(
           this,
           this.vfx,
@@ -586,7 +593,19 @@ export class DungeonScene extends Phaser.Scene {
           s.x,
           s.y,
           s.zoneIndex,
-          () => this.unlockBarrierForZone(s.zoneIndex)
+          gatesBarrier
+            ? () => {
+                this.zoneGateElitesRemaining[s.zoneIndex] = Math.max(
+                  0,
+                  (this.zoneGateElitesRemaining[s.zoneIndex] ?? 1) - 1
+                );
+                if (this.zoneGateElitesRemaining[s.zoneIndex] <= 0) {
+                  this.unlockBarrierForZone(s.zoneIndex);
+                } else {
+                  gameStore.pushToast('Defeat the remaining Boss Chamber Elite!', 'gold');
+                }
+              }
+            : undefined
         );
         this.bosses.push(boss);
         this.monsters.push(boss);
@@ -638,7 +657,12 @@ export class DungeonScene extends Phaser.Scene {
       eventBus.on('player:dodge', () => {
         if (!this.scene.isActive()) return;
         const mv = inputManager.getMoveVector();
-        this.dodge.trigger(mv.x, mv.y, this.player.facingAngle);
+        const hasNearbyEnemy = this.monsters.some(
+          (m) => m.alive && Math.hypot(m.x - this.player.x, m.y - this.player.y) <= 78
+        );
+        this.dodge.trigger(mv.x, mv.y, this.player.facingAngle, hasNearbyEnemy, () => {
+          this.combat.triggerPrecisionRiposte(this.player.x, this.player.y);
+        });
       }),
       eventBus.on('player:attack', () => {
         if (!this.scene.isActive()) return;
@@ -670,8 +694,8 @@ export class DungeonScene extends Phaser.Scene {
           onSkillAnim: (id, combo, ang, dur) => this.player.triggerSkillAnim(id, combo, ang, dur),
         });
       }),
-      eventBus.on('player:usePotion', () => {
-        if (this.scene.isActive()) this.combat.useQuickPotion(this.player.x, this.player.y);
+      eventBus.on('player:usePotion', (slot) => {
+        if (this.scene.isActive()) this.combat.useQuickPotion(this.player.x, this.player.y, slot);
       }),
       eventBus.on('state:changed', () => {
         // Defer pet rebuild to next frame start so we NEVER destroy a pet mid-update!
@@ -748,6 +772,15 @@ export class DungeonScene extends Phaser.Scene {
         collision: this.collision,
         onHitPlayer: (dmg) =>
           this.combat.dealPlayerDamage(dmg, this.player.x, this.player.y, this.dodge.isInvulnerable),
+        onBodyTouch: (att, isElite, zoneIndex) =>
+          this.combat.dealContactDamage(
+            att,
+            this.player.x,
+            this.player.y,
+            this.dodge.isInvulnerable,
+            isElite,
+            zoneIndex
+          ),
       });
     }
 

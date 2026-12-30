@@ -20,6 +20,31 @@ export interface ComputedStats {
   attackInterval: number;
   mpRegenPerSec: number;
   moveSpeed: number;
+  doubleDodgeUnlocked: boolean;
+  tripleNormalHitUnlocked: boolean;
+  spellbladeFocusUnlocked: boolean;
+  precisionRiposteUnlocked: boolean;
+  secondWindUnlocked: boolean;
+}
+
+export type TalentId =
+  | 'swiftfoot'
+  | 'blade_tempo'
+  | 'arcane_siphon'
+  | 'keen_edge'
+  | 'iron_resolve';
+
+export type TalentRanks = Partial<Record<TalentId, number>>;
+
+export interface TalentDefinition {
+  id: TalentId;
+  name: string;
+  subtitle: string;
+  perLevelBonus: string;
+  masteryName: string;
+  masteryDescription: string;
+  accentHex: string;
+  maxRank: 3;
 }
 
 export type SkillId =
@@ -227,12 +252,15 @@ export interface SaveState {
   exp: number;
   ap: number;
   sp: number;
+  tp: number;
   apAllocated: StatAllocation;
+  talentRanks: TalentRanks;
   gold: number;
   currentHp: number;
   currentMp: number;
   skillRanks: Partial<Record<SkillId, number>>;
   equippedSkills: Array<SkillId | null>; // length 4
+  equippedPotions: Array<string | null>; // length 2 (Slot 0 = Q, Slot 1 = R)
   unlockedPets: PetId[];
   activePets: PetId[]; // max 2
   ownedGear: string[];

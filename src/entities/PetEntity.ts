@@ -13,30 +13,23 @@ export interface PetWorldHooks {
   collectNearbyChestOrNode?: (x: number, y: number, radius: number) => { x: number; y: number } | null;
 }
 
-const PET_SHEET_MAP: Record<PetId, { sheet: string; row: number; scale: number; floats?: boolean }> = {
-  // Pet Sheet 1
-  moss_pup: { sheet: 'pets_sheet_1', row: 0, scale: 0.84 },
-  dewdrop_sprite: { sheet: 'pets_sheet_1', row: 1, scale: 0.86, floats: true },
-  bramble_cub: { sheet: 'pets_sheet_1', row: 2, scale: 0.88 },
-  // Pet Sheet 2
-  gust_owl: { sheet: 'pets_sheet_2', row: 0, scale: 0.86, floats: true },
-  acorn_ferret: { sheet: 'pets_sheet_2', row: 1, scale: 0.84 },
-  spark_beetle: { sheet: 'pets_sheet_2', row: 2, scale: 0.84 },
+const PET_SHEET_MAP: Record<PetId, { sheet: string; scale: number; floats?: boolean }> = {
+  // 6 Individual 10-Frame (2x5) Pet Familiar Sheets — compact supportive companion proportions
+  moss_pup: { sheet: 'pet_sheet_moss_pup', scale: 0.58 },
+  dewdrop_sprite: { sheet: 'pet_sheet_dewdrop_sprite', scale: 0.58, floats: true },
+  bramble_cub: { sheet: 'pet_sheet_bramble_cub', scale: 0.62 },
+  gust_owl: { sheet: 'pet_sheet_gust_owl', scale: 0.6, floats: true },
+  acorn_ferret: { sheet: 'pet_sheet_acorn_ferret', scale: 0.58 },
+  spark_beetle: { sheet: 'pet_sheet_spark_beetle', scale: 0.58 },
 };
 
 /**
- * Upgraded Pet Familiar Companion AI powered by Pet Sheets 1 & 2 (4 frames per pet):
- * - Frame 0: Idle
- * - Frame 1: Move / Fly
- * - Frame 2: Basic Attack / Action
- * - Frame 3: Signature Skill VFX
- * - Supports up to 2 active pets following Raseo with strict Y-sorting & soft borderless drop shadows:
- *   1) Chiu (moss_pup): Nimble white cat with quick melee paw swipes.
- *   2) Dewdrop Sprite: Floating aqua spirit; casts Dewdrop Mending (heals Raseo 18% Max HP).
- *   3) Bramble Cub: Mossy bear cub; casts Thorn Challenge (taunts nearby enemies for 4.5s).
- *   4) Gust Owl: Mint owl; casts Gale Wingburst (wind shockwave pushing nearby enemies back).
- *   5) Acorn Ferret: Ferret with acorn cap; uses Nimble Forager (dashes to collect drops, open chests, gather ore).
- *   6) Spark Beetle: Golden electric beetle; casts Voltaic Shell (stuns closest enemy 2.0s & interrupts telegraphs).
+ * Upgraded Pet Familiar Companion AI powered by 6 individual 10-frame (2x5) Pet Sheets:
+ * - Frames 1-2 (indices 0..1): Idle animation
+ * - Frames 3-6 (indices 2..5): 4-frame Run / Fly cycle
+ * - Frames 7-8 (indices 6..7): 2-frame Basic Attack / Action
+ * - Frames 9-10 (indices 8..9): 2-frame Signature Skill + VFX
+ * - Supports up to 2 active pets following Raseo with strict Y-sorting & soft borderless drop shadows.
  */
 export class PetEntity {
   public petId: PetId;
@@ -52,7 +45,9 @@ export class PetEntity {
   private skillTimer = 2.5;
   private animClock = Math.random() * 4;
   private attackAnimTimer = 0;
+  private attackAnimDuration = 0.4;
   private skillAnimTimer = 0;
+  private skillAnimDuration = 0.7;
   private facingLeft = false;
 
   constructor(
@@ -70,9 +65,9 @@ export class PetEntity {
     this.x = startX;
     this.y = startY;
 
-    // Soft borderless semi-transparent drop shadow rgba(15, 22, 38, 0.45) angled down-left
-    this.shadow = scene.add.image(startX - 3, startY + 2, 'shadow_angled_soft');
-    this.shadow.setScale(0.46, 0.34);
+    // Soft borderless semi-transparent drop shadow scaled to compact pet size
+    this.shadow = scene.add.image(startX - 2, startY + 2, 'shadow_angled_soft');
+    this.shadow.setScale(0.32, 0.24);
     this.shadow.setDepth(startY - 10);
 
     const cfg = PET_SHEET_MAP[petId];
@@ -81,7 +76,7 @@ export class PetEntity {
       startX,
       startY,
       hasSheet ? cfg.sheet : `pet_${petId}_0`,
-      hasSheet ? cfg.row * 4 : 0
+      0
     );
     this.sprite.setOrigin(0.5, 0.9);
     this.sprite.setScale(hasSheet ? cfg.scale : 1);
@@ -211,21 +206,30 @@ export class PetEntity {
     const hoverOffset = cfg.floats ? Math.sin(this.animClock * 4.2) * 3.5 + 4 : isMoving ? Math.abs(Math.sin(this.animClock * 10)) * 2 : 0;
 
     if (hasSheet) {
-      const rowBase = cfg.row * 4;
-      let frameOffset = 0;
+      let frameIdx = 0;
       if (this.skillAnimTimer > 0) {
-        frameOffset = 3; // Frame 4: Signature Skill VFX!
+        // Frames 9-10 (indices 8..9): 2-frame Signature Skill + glowing VFX!
+        const prog = 1 - this.skillAnimTimer / Math.max(0.01, this.skillAnimDuration);
+        frameIdx = prog < 0.42 ? 8 : 9;
       } else if (this.attackAnimTimer > 0) {
-        // Chiu (white cat) transitions Frame 3 -> Frame 4 paw-swipe slash cleanly!
-        frameOffset = this.petId === 'moss_pup' && this.attackAnimTimer < 0.2 ? 3 : 2;
+        // Frames 7-8 (indices 6..7): 2-frame Basic Attack / Action!
+        // Chiu (white cat) also showcases its nimble cyan paw-slash flourish on Frames 9-10 for crit-like flair!
+        const prog = 1 - this.attackAnimTimer / Math.max(0.01, this.attackAnimDuration);
+        if (this.petId === 'moss_pup') {
+          frameIdx = prog < 0.35 ? 6 : prog < 0.7 ? 7 : 9;
+        } else {
+          frameIdx = prog < 0.45 ? 6 : 7;
+        }
       } else if (isMoving) {
-        frameOffset = Math.floor(this.animClock * 7) % 2; // Alternating Idle/Move stride or wing flap
+        // Frames 3-6 (indices 2..5): Smooth 4-frame Run / Fly cycle (~9 FPS)
+        frameIdx = 2 + (Math.floor(this.animClock * 9) % 4);
       } else {
-        frameOffset = 0; // Frame 1: Idle
+        // Frames 1-2 (indices 0..1): Gentle 2-frame Idle animation (~2.5 FPS)
+        frameIdx = Math.floor(this.animClock * 2.5) % 2;
       }
 
       const breatheY = cfg.scale * (1 + Math.sin(this.animClock * 3.4) * 0.02);
-      this.sprite.setTexture(cfg.sheet, rowBase + frameOffset);
+      this.sprite.setTexture(cfg.sheet, frameIdx);
       this.sprite.setFlipX(false);
       this.sprite.setScale(this.facingLeft ? -cfg.scale : cfg.scale, breatheY);
     } else {
