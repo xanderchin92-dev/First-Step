@@ -208,13 +208,17 @@ export class SkillExecutor {
       }
 
       case 'piercing_thrust': {
-        // Individual 2x4 Sheet: Row 1 Piercing Thrust (Frame 3 impact), Row 2 Dragon Fang Skewer (Frame 7 impact)
-        const dur = isCombo ? 0.56 : 0.48;
+        // 10-Frame (2x5) Sheet:
+        // Base Row 1: Frames 1-3 channel, Frame 4 spiraling lunge, Frame 5 peak razor azure thrust!
+        // Rank 3 Row 2 (Dragon Fang Skewer): Frame 6 immediate golden-azure dragon impale burst (armor-shatter!),
+        //   Frames 7-8 secondary azure shockwave ring & crackling follow-through, Frames 9-10 recovery!
+        const dur = isCombo ? 0.7 : 0.64;
         ctx.onSkillAnim?.('piercing_thrust', isCombo, angle, dur);
-        const runImpact = () => {
+
+        const runLancePierce = (reachMult: number, width: number, dmgMult: number, isDragonBurst: boolean) => {
           if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
           const p = ctx.getPlayerPos();
-          const reach = isCombo ? def.range * 1.25 : def.range;
+          const reach = def.range * reachMult;
           const ex = p.x + Math.cos(angle) * reach;
           const ey = p.y + Math.sin(angle) * reach;
           ctx.vfx.spawnWindRibbon(
@@ -222,13 +226,13 @@ export class SkillExecutor {
             p.y - 10,
             ex,
             ey - 10,
-            isCombo ? 0xffc845 : def.colorPrimary,
-            isCombo ? 0x62f2ff : def.colorSecondary,
-            isCombo ? 24 : 14,
+            isDragonBurst ? 0xffc845 : def.colorPrimary,
+            isDragonBurst ? 0x62f2ff : def.colorSecondary,
+            isDragonBurst ? 26 : 14,
             280
           );
-          if (isCombo) {
-            ctx.vfx.spawnAdditiveRing(ex, ey - 8, 48, 0xffc845, 0x7df5ff, 300);
+          if (isDragonBurst) {
+            ctx.vfx.spawnAdditiveRing(ex, ey - 8, 56, 0xffc845, 0x7df5ff, 320);
           }
           const stats = gameStore.getStats();
           let hitCount = 0;
@@ -239,45 +243,115 @@ export class SkillExecutor {
             const proj = vx * Math.cos(angle) + vy * Math.sin(angle);
             if (proj < -6 || proj > reach + t.radius) continue;
             const perp = Math.abs(-vx * Math.sin(angle) + vy * Math.cos(angle));
-            if (perp <= (isCombo ? 32 : 22) + t.radius) {
-              const isCrit = Math.random() < stats.critChance + (isCombo ? 0.3 : 0.12);
-              const finalDmg = Math.max(1, Math.round(dmg * (isCrit ? 1.7 : 1)));
-              t.takeDamage(finalDmg, isCrit, Math.cos(angle) * (isCombo ? 30 : 22), Math.sin(angle) * (isCombo ? 30 : 22));
-              ctx.vfx.spawnHitSparks(t.x, t.y - 12, isCombo ? 0xffd75e : def.colorPrimary, 10);
+            if (perp <= width + t.radius) {
+              const isCrit = Math.random() < stats.critChance + (isDragonBurst ? 0.32 : 0.14);
+              const finalDmg = Math.max(1, Math.round(dmg * dmgMult * (isCrit ? stats.critDamageMult : 1)));
+              t.takeDamage(
+                finalDmg,
+                isCrit,
+                Math.cos(angle) * (isDragonBurst ? 34 : 24),
+                Math.sin(angle) * (isDragonBurst ? 34 : 24)
+              );
+              ctx.vfx.spawnHitSparks(t.x, t.y - 12, isDragonBurst ? 0xffd75e : def.colorPrimary, 10);
               hitCount++;
-              if (!isCombo && hitCount >= 1) break;
             }
           }
           if (hitCount > 0) {
-            ctx.combat.triggerHitstop(0.045);
-            ctx.camera.shake(100, 0.0026);
+            ctx.combat.triggerHitstop(isDragonBurst ? 0.05 : 0.04);
+            ctx.camera.shake(isDragonBurst ? 115 : 90, isDragonBurst ? 0.003 : 0.0024);
           }
         };
-        ctx.scene.time.delayedCall(Math.round(dur * 450), runImpact);
+
+        if (isCombo) {
+          // Frame 6 (immediate peak Dragon Fang impale burst + armor shatter!)
+          ctx.scene.time.delayedCall(65, () => runLancePierce(1.3, 34, 0.72, true));
+          // Frames 7-8 (secondary azure shockwave ring & crackling follow-through!)
+          ctx.scene.time.delayedCall(260, () => {
+            if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+            const p = ctx.getPlayerPos();
+            const sx = p.x + Math.cos(angle) * 48;
+            const sy = p.y + Math.sin(angle) * 48;
+            ctx.vfx.spawnAdditiveRing(sx, sy - 8, 62, 0x45e8ff, 0xd9ffff, 300);
+            this.damageInCircle(sx, sy, 62, dmg * 0.38, ctx, { knockback: 22, sparkColor: 0x62f2ff });
+          });
+        } else {
+          // Frame 4: small spiraling forward lunge step
+          ctx.scene.time.delayedCall(310, () => {
+            if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+            this.dashPlayer(ctx, angle, 24);
+          });
+          // Frame 5: full-extension razor azure lance thrust (peak piercing hitbox!)
+          ctx.scene.time.delayedCall(445, () => runLancePierce(1.08, 24, 1.0, false));
+        }
         break;
       }
 
       case 'gale_rush': {
-        // Individual 2x4 Sheet: Row 1 Gale Rush (Frame 3 impact), Row 2 Zephyr Rebound (Frame 7 impact)
-        const dashAng = isCombo ? angle + Math.PI * 0.1 : angle;
-        const dur = isCombo ? 0.54 : 0.48;
-        ctx.onSkillAnim?.('gale_rush', isCombo, dashAng, dur);
-        const { sx, sy, ex, ey } = this.dashPlayer(ctx, dashAng, isCombo ? 96 : 112);
-        ctx.vfx.spawnWindRibbon(sx, sy - 10, ex, ey - 10, def.colorPrimary, def.colorSecondary, 20, 300);
-        ctx.scene.time.delayedCall(Math.round(dur * 450), () => {
-          if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
-          ctx.vfx.spawnCrescentSlash(ex, ey - 10, dashAng, 50, 2.3, def.colorPrimary, def.colorSecondary, 260, 12);
-          const mx = (sx + ex) * 0.5;
-          const my = (sy + ey) * 0.5;
-          this.damageInCircle(mx, my, 52, dmg * 0.55, ctx, { knockback: 18, sparkColor: def.colorPrimary });
-          this.damageInCircle(ex, ey, isCombo ? 66 : 46, dmg * 0.65, ctx, {
-            knockback: isCombo ? 40 : 20,
-            sparkColor: def.colorSecondary,
+        // 10-Frame (2x5) Sheet:
+        // Base Row 1: Frames 1-2 wind-up & sword raise, Frames 3-4 forward emerald wind-ribbon dash surge
+        //   (continuous velocity + pass-through damage!), Frame 5 emerald crescent slash finish (peak hit)!
+        // Rank 3 Row 2 (Zephyr Rebound): Frame 6 emerald gale charge, Frame 7 leaping snap-back massive
+        //   emerald gust crescent (peak knockback/off-balance hit!), Frames 8-10 spin/crouch/recovery!
+        if (isCombo) {
+          const dur = 0.66;
+          ctx.onSkillAnim?.('gale_rush', true, angle, dur);
+          // Frame 6: swirling emerald charge ring
+          ctx.vfx.spawnAdditiveRing(pos.x, pos.y - 8, 36, def.colorPrimary, def.colorSecondary, 200);
+          // Frame 7 (22% = 145ms): leaping snap-back + massive emerald gust crescent knockback!
+          ctx.scene.time.delayedCall(145, () => {
+            if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+            const p = ctx.getPlayerPos();
+            // Crisp slight snap-back leap while unleashing the huge emerald crescent forward!
+            const snapAngle = angle + Math.PI;
+            this.dashPlayer(ctx, snapAngle, 26);
+            const fx = p.x + Math.cos(angle) * 28;
+            const fy = p.y + Math.sin(angle) * 28;
+            ctx.vfx.spawnCrescentSlash(fx, fy - 10, angle, 64, 2.5, def.colorPrimary, def.colorSecondary, 310, 16);
+            ctx.vfx.spawnAdditiveRing(fx, fy - 8, 72, def.colorPrimary, def.colorSecondary, 320);
+            this.damageInCircle(fx, fy, 74, dmg, ctx, {
+              knockback: 54,
+              stun: 0.65,
+              sparkColor: def.colorSecondary,
+            });
           });
-          if (isCombo) {
-            ctx.vfx.spawnAdditiveRing(ex, ey - 8, 66, def.colorPrimary, def.colorSecondary, 280);
+        } else {
+          const dur = 0.62;
+          ctx.onSkillAnim?.('gale_rush', false, angle, dur);
+          const alreadyHit = new Set<string>();
+          // Frames 3-4 (200ms..440ms): smooth forward emerald wind-ribbon dash surge with pass-through damage!
+          const surgeTicks = 4;
+          const totalDashDist = 114;
+          for (let s = 0; s < surgeTicks; s++) {
+            ctx.scene.time.delayedCall(200 + s * 60, () => {
+              if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+              const { sx, sy, ex, ey } = this.dashPlayer(ctx, angle, totalDashDist / surgeTicks);
+              ctx.vfx.spawnWindRibbon(sx, sy - 10, ex, ey - 10, def.colorPrimary, def.colorSecondary, 18, 220);
+              const stats = gameStore.getStats();
+              for (const t of ctx.getTargets()) {
+                if (!t.alive || alreadyHit.has(t.id)) continue;
+                if (Math.hypot(t.x - ex, t.y - ey) <= 40 + t.radius) {
+                  alreadyHit.add(t.id);
+                  const isCrit = Math.random() < stats.critChance;
+                  const passDmg = Math.max(1, Math.round(dmg * 0.48 * (isCrit ? stats.critDamageMult : 1)));
+                  t.takeDamage(passDmg, isCrit, Math.cos(angle) * 14, Math.sin(angle) * 14);
+                  ctx.vfx.spawnHitSparks(t.x, t.y - 10, def.colorPrimary, 7);
+                }
+              }
+            });
           }
-        });
+          // Frame 5 (465ms): emerald crescent slash finish (peak hit frame!)
+          ctx.scene.time.delayedCall(465, () => {
+            if (!ctx.scene.sys || !ctx.scene.scene.isActive()) return;
+            const p = ctx.getPlayerPos();
+            const fx = p.x + Math.cos(angle) * 26;
+            const fy = p.y + Math.sin(angle) * 26;
+            ctx.vfx.spawnCrescentSlash(fx, fy - 10, angle, 54, 2.35, def.colorPrimary, def.colorSecondary, 270, 14);
+            this.damageInCircle(fx, fy, 56, dmg * 0.72, ctx, {
+              knockback: 26,
+              sparkColor: def.colorSecondary,
+            });
+          });
+        }
         break;
       }
 

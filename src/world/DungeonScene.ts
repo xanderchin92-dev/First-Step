@@ -33,7 +33,7 @@ interface RuntimeBarrier {
   zoneIndex: number;
   solid: SolidRect;
   gfx: Phaser.GameObjects.Graphics;
-  pylons: Phaser.GameObjects.Image[];
+  sprites: Phaser.GameObjects.Image[];
   glow: Phaser.GameObjects.Image;
   broken: boolean;
 }
@@ -170,7 +170,7 @@ export class DungeonScene extends Phaser.Scene {
     const isDeepwood = this.dungeonId === 'misty_deepwood';
     this.breakables = [];
 
-    // Ground decals (below entities): reflective puddles, carved glowing runes, bioluminescent moss, bridges & stairs
+    // 1. Ground decals only (straight top-down terrain stays clean: NO isometric floor tiles!)
     for (const p of anchors.puddles) {
       this.add.image(p.x, p.y, 'dprop_puddle').setDepth(-45);
     }
@@ -190,35 +190,11 @@ export class DungeonScene extends Phaser.Scene {
         0.004
       );
     }
-    const hasRopeBridge = this.textures.exists('world_rope_bridge');
-    for (const br of anchors.bridges) {
-      const bImg = this.add.image(br.x, br.y, hasRopeBridge ? 'world_rope_bridge' : 'dprop_rope_bridge_v');
-      if (hasRopeBridge) bImg.setScale(0.68);
-      bImg.setDepth(-38);
-    }
-    const hasStairs = this.textures.exists('world_dungeon_stairs');
-    for (const st of anchors.stairs) {
-      const stImg = this.add.image(st.x, st.y, hasStairs ? 'world_dungeon_stairs' : 'dprop_stone_stairs_h');
-      if (hasStairs) stImg.setScale(0.68);
-      stImg.setDepth(-38);
-    }
 
-    // 3D grassy/mossy elevation cliff outcrops framing abyssal cavern rims
-    if (this.textures.exists('world_dungeon_cliff_block')) {
-      for (const cb of anchors.cliffBlocks) {
-        const img = this.add.image(cb.x, cb.y, 'world_dungeon_cliff_block');
-        img.setOrigin(0.5, 0.78);
-        img.setScale(0.65);
-        img.setDepth(cb.y - 8);
-      }
-    }
-
-    // Wall torches with flickering flame sprites + warm amber radial torchlight pools
+    // 2. Wall torches & hanging vines strictly along interior north walls
     for (const t of anchors.torches) {
       this.lighting.addWallTorch(t.x, t.y);
     }
-
-    // Hanging cave vines / gnarled deepwood roots draping down cliff walls
     for (const v of anchors.hangingVines) {
       const vine = this.add.image(
         v.x,
@@ -229,193 +205,91 @@ export class DungeonScene extends Phaser.Scene {
       vine.setDepth(v.y - 6);
     }
 
-    // Strictly Y-sorted crumbling carved mossy stone pillars (with soft borderless drop shadows!)
-    const hasPillar = this.textures.exists('world_dungeon_pillar');
-    for (const pil of anchors.pillars) {
-      if (hasPillar) {
-        const sh = this.add.image(pil.x - 5, pil.y + 2, 'shadow_angled_soft');
-        sh.setScale(0.88, 0.56);
-        sh.setDepth(pil.y - 12);
-        const img = this.add.image(pil.x, pil.y, 'world_dungeon_pillar');
-        img.setOrigin(0.5, 0.92);
-        img.setScale(pil.tall ? 0.88 : 0.68);
-        img.setDepth(pil.y);
-      } else {
-        const img = this.add.image(
-          pil.x,
-          pil.y,
-          pil.tall ? 'dprop_pillar_tall' : 'dprop_pillar_short'
+    // 3. Standalone landmark props (chests excluded) tucked against straight north walls / room corners only.
+    //    Dark cool-slate tint blends them into the dungeon; flames & glowing mushrooms stay bright.
+    for (const rp of anchors.roomProps) {
+      if (!this.textures.exists(rp.texture)) continue;
+
+      const sh = this.add.image(rp.x - 4, rp.y + 2, 'shadow_angled_soft');
+      sh.setScale(rp.shadowScale?.[0] ?? 0.5, rp.shadowScale?.[1] ?? 0.3);
+      sh.setAlpha(0.5);
+      sh.setDepth(rp.y - 12);
+
+      const img = this.add.image(rp.x, rp.y, rp.texture);
+      img.setOrigin(0.5, rp.originY ?? 0.9);
+      img.setScale(rp.scale);
+      if (rp.flipX) img.setFlipX(true);
+      img.setTint(rp.bright ? 0xd6e2f2 : 0x9fb0cc);
+      img.setDepth(rp.y); // Strict Y-sorting!
+
+      if (rp.collider) {
+        const oy = rp.collider.offsetY ?? -6;
+        this.collision.addSolid(
+          rp.x - rp.collider.w / 2,
+          rp.y + oy - rp.collider.h / 2,
+          rp.collider.w,
+          rp.collider.h
         );
-        img.setOrigin(0.5, 0.9);
-        img.setDepth(pil.y);
       }
-    }
 
-    // Ancient stone / gnarled root archways framing barrier passages
-    for (const arch of anchors.arches) {
-      const img = this.add.image(
-        arch.x,
-        arch.y,
-        isDeepwood ? 'dprop_arch_deepwood' : 'dprop_arch_ruins'
-      );
-      img.setOrigin(0.5, 0.88);
-      img.setDepth(arch.y + 42); // Overhead lintel spans cleanly over entities walking through the arch!
-    }
-
-    // Rubble piles
-    for (const rb of anchors.rubble) {
-      const img = this.add.image(rb.x, rb.y, 'dprop_rubble');
-      img.setOrigin(0.5, 0.85);
-      img.setDepth(rb.y);
-    }
-
-    // Breakable weathered wooden barrels & mossy clay urns (slash/skill to smash for coins or mana orbs!)
-    const spawnBreakable = (kind: 'barrel' | 'urn', x: number, y: number, idx: number) => {
-      const texKey =
-        kind === 'barrel'
-          ? this.textures.exists('world_obj_barrel')
-            ? 'world_obj_barrel'
-            : 'dprop_urn'
-          : this.textures.exists('world_obj_urn')
-            ? 'world_obj_urn'
-            : 'dprop_urn';
-
-      const shadow = this.add.image(x - 3, y + 2, 'shadow_angled_soft');
-      shadow.setScale(0.46, 0.32);
-      shadow.setDepth(y - 10);
-
-      const sprite = this.add.image(x, y, texKey);
-      sprite.setOrigin(0.5, 0.9);
-      sprite.setScale(kind === 'barrel' ? 0.84 : 0.82);
-      sprite.setDepth(y);
-
-      const br: RuntimeBreakable = {
-        id: `brk_${kind}_${idx}`,
-        kind,
-        x,
-        y,
-        radius: 13,
-        hp: 1,
-        maxHp: 1,
-        alive: true,
-        isDummy: true, // excluded from monster target-lock reticle while still smashable!
-        sprite,
-        shadow,
-        takeDamage: () => {
-          if (!br.alive) return;
-          br.alive = false;
-          this.vfx.spawnHitSparks(br.x, br.y - 10, kind === 'barrel' ? 0xd9a05b : 0x8ef5c8, 7);
-          // Wood/clay shatter pieces
-          for (let i = 0; i < 6; i++) {
-            const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.5;
-            const chip = this.add.rectangle(
-              br.x,
-              br.y - 8,
-              4,
-              3,
-              kind === 'barrel' ? 0x8c5933 : 0xb57c58
-            );
-            chip.setDepth(br.y + 40);
-            this.tweens.add({
-              targets: chip,
-              x: br.x + Math.cos(ang) * (14 + Math.random() * 14),
-              y: br.y + Math.sin(ang) * (10 + Math.random() * 10),
-              angle: (Math.random() - 0.5) * 180,
-              alpha: 0,
-              duration: 280,
-              ease: 'Quad.easeOut',
-              onComplete: () => chip.destroy(),
-            });
-          }
-          eventBus.emit('audio:play', 'hit');
-          // Small chance for breakable barrels/urns to hold coins (50% reduced gold drops, no free mana orbs)
-          if (Math.random() < 0.22) {
-            this.loot.spawnGold(br.x, br.y, Math.max(1, Math.round((3 + Math.floor(Math.random() * 5)) * 0.5)));
-          }
-          br.sprite.destroy();
-          br.shadow.destroy();
-        },
-      };
-      this.breakables.push(br);
-    };
-
-    anchors.barrels.forEach((b, i) => spawnBreakable('barrel', b.x, b.y, i));
-    anchors.urns.forEach((u, i) => spawnBreakable('urn', u.x, u.y, i));
-
-    // (No free scattered floor gold or MP orbs — gold comes from chests/monsters & MP orbs drop rarely from monsters!)
-
-    // Glowing blue/emerald mushroom clusters with localized glow pools
-    for (const m of anchors.mushrooms) {
-      const img = this.add.image(m.x, m.y, `dprop_mushrooms_${m.tone}`);
-      img.setOrigin(0.5, 0.86);
-      img.setDepth(m.y);
-      this.lighting.addPointLight(
-        m.x,
-        m.y - 4,
-        m.tone === 'cyan' ? 'cyan' : 'emerald',
-        0.65,
-        0.34,
-        0.07,
-        0.005
-      );
+      if (rp.light) {
+        this.lighting.addPointLight(
+          rp.x,
+          rp.y + (rp.light.dy ?? -20),
+          rp.light.tone,
+          rp.light.scale,
+          rp.light.alpha,
+          0.08,
+          0.006
+        );
+      }
     }
   }
 
   private buildBarriers(): void {
     this.barriers = [];
-    const hasPillar = this.textures.exists('world_dungeon_pillar');
+    const isDeepwood = this.dungeonId === 'misty_deepwood';
+
     for (const b of this.layout.barriers) {
       const bx = b.tileX * DUNGEON_TILE;
       const by = b.yStart * DUNGEON_TILE;
       const bh = (b.yEnd - b.yStart + 1) * DUNGEON_TILE;
       const cx = bx + DUNGEON_TILE * 0.5;
+      const cy = by + bh * 0.5;
 
       const solid = this.collision.addSolid(bx, by, DUNGEON_TILE, bh);
+      const sprites: Phaser.GameObjects.Image[] = [];
 
-      // Complete wall-to-wall glowing arcane force-field anchored cleanly between carved north & south stone pylons!
-      const pylons: Phaser.GameObjects.Image[] = [];
-      if (hasPillar) {
-        const topPylon = this.add.image(cx, by + 6, 'world_dungeon_pillar');
-        topPylon.setOrigin(0.5, 0.9);
-        topPylon.setScale(0.62);
-        topPylon.setDepth(by + 8);
-        const botPylon = this.add.image(cx, by + bh + 6, 'world_dungeon_pillar');
-        botPylon.setOrigin(0.5, 0.9);
-        botPylon.setScale(0.62);
-        botPylon.setDepth(by + bh + 12);
-        pylons.push(topPylon, botPylon);
-      }
-
+      // Straight vertical glowing runic energy barrier aligned strictly to the square grid
       const gfx = this.add.graphics();
       gfx.setDepth(by + bh + 4);
       gfx.setBlendMode(Phaser.BlendModes.ADD);
-      // Outer soft cyan veil spanning 100% of corridor height
-      gfx.fillStyle(0x28d7f5, 0.22);
+      const sealColor = isDeepwood ? 0x4dff9b : 0x28d7f5;
+      const coreColor = isDeepwood ? 0xa8ffd0 : 0x6bf4ff;
+      gfx.fillStyle(sealColor, 0.22);
       gfx.fillRect(bx + 2, by - 4, DUNGEON_TILE - 4, bh + 8);
-      // Inner radiant core pillar
-      gfx.fillStyle(0x6bf4ff, 0.34);
+      gfx.fillStyle(coreColor, 0.34);
       gfx.fillRect(bx + 9, by - 2, DUNGEON_TILE - 18, bh + 4);
-      // Crisp glowing vertical edge beams & arcane rune chevrons
-      gfx.lineStyle(2.5, 0xb8ffff, 0.92);
+      gfx.lineStyle(2.5, 0xb8ffff, 0.9);
       gfx.strokeRect(bx + 7, by - 2, DUNGEON_TILE - 14, bh + 4);
       gfx.lineStyle(1.5, 0xffffff, 0.85);
       gfx.lineBetween(cx, by, cx, by + bh);
       for (let ry = by + 14; ry < by + bh - 8; ry += 20) {
-        gfx.lineStyle(1.8, 0xc7ffff, 0.82);
+        gfx.lineStyle(1.8, 0xc7ffff, 0.8);
         gfx.lineBetween(bx + 8, ry, bx + DUNGEON_TILE - 8, ry);
       }
 
       const glow = this.lighting.addPointLight(
         cx,
-        by + bh * 0.5,
-        'cyan',
-        1.65,
-        0.52,
-        0.1,
+        cy,
+        isDeepwood ? 'emerald' : 'cyan',
+        1.25,
+        0.34,
+        0.08,
         0.006
       );
 
-      this.barriers.push({ zoneIndex: b.zoneIndex, solid, gfx, pylons, glow, broken: false });
+      this.barriers.push({ zoneIndex: b.zoneIndex, solid, gfx, sprites, glow, broken: false });
     }
   }
 
@@ -430,7 +304,7 @@ export class DungeonScene extends Phaser.Scene {
       const cy = barrier.solid.y + barrier.solid.h / 2;
       this.vfx.spawnAdditiveRing(cx, cy, 86, 0x5df2ff, 0xffffff, 500);
       barrier.gfx.destroy();
-      for (const p of barrier.pylons) p.destroy();
+      for (const sp of barrier.sprites) sp.destroy();
       this.lighting.removePointLight(barrier.glow);
       eventBus.emit('audio:play', 'barrier');
       this.cameraCtrl.shake(130, 0.0036);
@@ -454,22 +328,31 @@ export class DungeonScene extends Phaser.Scene {
 
   private buildChestsAndNodes(): void {
     this.chests = [];
+    const isDeepwood = this.dungeonId === 'misty_deepwood';
     const hasClosedChest = this.textures.exists('world_obj_chest_closed');
-    for (const c of this.layout.chests) {
-      const sh = this.add.image(c.x - 3, c.y + 2, 'shadow_angled_soft');
-      sh.setScale(0.68, 0.44);
-      sh.setDepth(c.y - 10);
 
-      const sprite = this.add.image(c.x, c.y, hasClosedChest ? 'world_obj_chest_closed' : 'prop_chest_closed');
+    for (const c of this.layout.chests) {
+      // Strictly clamp every treasure chest onto a valid walkable floor tile so Raseo & Acorn Ferret can ALWAYS reach it!
+      const safe = this.collision.findNearestWalkable(c.x, c.y, 24);
+      const cx = safe.x;
+      const cy = safe.y;
+
+      const sh = this.add.image(cx - 3, cy + 2, 'shadow_angled_soft');
+      sh.setScale(0.68, 0.42);
+      sh.setAlpha(0.58);
+      sh.setDepth(cy - 10);
+
+      // Previous treasure chest version with distinct closed & open frames
+      const sprite = this.add.image(cx, cy, hasClosedChest ? 'world_obj_chest_closed' : 'prop_chest_closed');
       sprite.setOrigin(0.5, 0.88);
       sprite.setScale(hasClosedChest ? 0.92 : 1);
-      sprite.setDepth(c.y);
-      this.lighting.addPointLight(c.x, c.y - 4, 'torch', 0.58, 0.28, 0.07, 0.005);
+      sprite.setDepth(cy);
+      this.lighting.addPointLight(cx, cy - 4, isDeepwood ? 'emerald' : 'torch', 0.58, 0.28, 0.07, 0.005);
 
       const rc: RuntimeChest = {
         id: c.id,
-        x: c.x,
-        y: c.y,
+        x: cx,
+        y: cy,
         gold: c.gold,
         itemId: c.itemId,
         itemCount: c.itemCount,
@@ -482,18 +365,19 @@ export class DungeonScene extends Phaser.Scene {
         id: c.id,
         label: 'Open Treasure Chest',
         type: 'chest',
-        worldX: c.x,
-        worldY: c.y,
-        radius: 42,
+        worldX: cx,
+        worldY: cy,
+        radius: 44,
         enabled: () => !rc.opened,
         onInteract: () => this.openChest(rc),
       });
     }
 
     for (const n of this.layout.nodes) {
-      this.gathering.addNode(n.id, n.itemId, n.x, n.y, 999);
+      const safe = this.collision.findNearestWalkable(n.x, n.y, 20);
+      this.gathering.addNode(n.id, n.itemId, safe.x, safe.y, 999);
       if (n.itemId === 'emerald_shard') {
-        this.lighting.addPointLight(n.x, n.y - 6, 'emerald', 0.65, 0.34, 0.07, 0.005);
+        this.lighting.addPointLight(safe.x, safe.y - 6, 'emerald', 0.65, 0.34, 0.07, 0.005);
       }
     }
   }
@@ -538,10 +422,11 @@ export class DungeonScene extends Phaser.Scene {
   private buildReturnEntrancePortal(): void {
     const px = this.layout.spawnX - 36;
     const py = this.layout.spawnY;
-    // Place reflective puddle right beside the glowing cyan runic archway so its aqua light shimmers across the stone!
+
     this.add.image(px + 26, py + 18, 'dprop_puddle').setDepth(-45);
     const sh = this.add.image(px - 6, py + 3, 'shadow_angled_soft');
-    sh.setScale(1.45, 0.96);
+    sh.setScale(1.45, 0.92);
+    sh.setAlpha(0.55);
     sh.setDepth(py - 12);
 
     const hasRunicPortal = this.textures.exists('world_dungeon_portal_arch');
@@ -553,11 +438,11 @@ export class DungeonScene extends Phaser.Scene {
 
     this.interactables.register({
       id: 'dungeon_exit_start',
-      label: 'Return to Mossveil Village',
+      label: 'Return to Antigravity Village',
       type: 'portal',
       worldX: px,
       worldY: py,
-      radius: 46,
+      radius: 52,
       enabled: () => true,
       onInteract: () => {
         gameStore.finishDungeonRun(this.exitUnlocked ? 'cleared' : 'escaped');
@@ -571,7 +456,8 @@ export class DungeonScene extends Phaser.Scene {
     this.exitUnlocked = true;
     const { x, y } = this.layout.exitPortal;
     const sh = this.add.image(x - 6, y + 3, 'shadow_angled_soft');
-    sh.setScale(1.45, 0.96);
+    sh.setScale(1.45, 0.92);
+    sh.setAlpha(0.55);
     sh.setDepth(y - 12);
 
     const hasRunicPortal = this.textures.exists('world_dungeon_portal_arch');
@@ -588,7 +474,7 @@ export class DungeonScene extends Phaser.Scene {
       type: 'portal',
       worldX: x,
       worldY: y,
-      radius: 56,
+      radius: 58,
       enabled: () => true,
       onInteract: () => {
         gameStore.finishDungeonRun('cleared');
@@ -743,7 +629,7 @@ export class DungeonScene extends Phaser.Scene {
       eventBus.on('scene:returnVillage', () => {
         if (this.scene.isActive()) {
           gameStore.finishDungeonRun(this.exitUnlocked ? 'cleared' : 'escaped');
-          this.scene.start('VillageScene');
+          this.scene.start('VillageScene', { fromDungeon: true });
         }
       }),
       eventBus.on('scene:enterDungeon', ({ dungeonId }) => {

@@ -1,7 +1,7 @@
 import { GearDefinition } from './types';
 
 export const GEAR: GearDefinition[] = [
-  // Weapons
+  // Weapons (all stat bonuses halved for tight ARPG progression balance)
   {
     id: 'wpn_iron_broadsword',
     name: 'Mossveil Broadsword',
@@ -10,7 +10,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Balanced iron edge forged by Garrick for nimble slashes.',
     goldCost: 65,
     materials: { iron_ore: 3, oak_timber: 2 },
-    bonuses: { att: 4, crit: 0.03 },
+    bonuses: { att: 2, crit: 0.015 },
     accentHex: '#b8c9d9',
   },
   {
@@ -21,7 +21,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Inlaid with glowing Mossveil emerald shards for fierce strikes.',
     goldCost: 165,
     materials: { iron_ore: 5, emerald_shard: 3, ruin_core: 1 },
-    bonuses: { att: 9, spd: 2, crit: 0.05 },
+    bonuses: { att: 4.5, spd: 1, crit: 0.025 },
     accentHex: '#48e6a2',
   },
   {
@@ -32,7 +32,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Masterwork golden-amber broadsword humming with ancient forest light.',
     goldCost: 340,
     materials: { emerald_shard: 5, ruin_core: 2, deepwood_amber: 3 },
-    bonuses: { att: 16, spd: 3, mp: 8, crit: 0.08 },
+    bonuses: { att: 8, spd: 1.5, mp: 4, crit: 0.04 },
     accentHex: '#ffd159',
   },
 
@@ -45,7 +45,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Light leather-and-brass headband aiding focus and agility.',
     goldCost: 55,
     materials: { moss_herb: 3, oak_timber: 2 },
-    bonuses: { hp: 14, mp: 6, def: 1 },
+    bonuses: { hp: 7, mp: 3, def: 0.5 },
     accentHex: '#82d474',
   },
   {
@@ -56,7 +56,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Reinforced ruin-iron crest guarding against heavy blows.',
     goldCost: 150,
     materials: { iron_ore: 5, ruin_core: 1 },
-    bonuses: { hp: 32, def: 3, mp: 8 },
+    bonuses: { hp: 16, def: 1.5, mp: 4 },
     accentHex: '#7eb2db',
   },
   {
@@ -67,7 +67,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Crowned with deepwood amber; sharpens both spirit and resilience.',
     goldCost: 310,
     materials: { emerald_shard: 4, deepwood_amber: 2 },
-    bonuses: { hp: 52, mp: 14, def: 5, crit: 0.04 },
+    bonuses: { hp: 26, mp: 7, def: 2.5, crit: 0.02 },
     accentHex: '#ffb84d',
   },
 
@@ -80,7 +80,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Supple forest-dyed leather reinforced with oak plates.',
     goldCost: 70,
     materials: { oak_timber: 3, moss_herb: 3, iron_ore: 2 },
-    bonuses: { hp: 22, def: 2 },
+    bonuses: { hp: 11, def: 1 },
     accentHex: '#5cb870',
   },
   {
@@ -91,7 +91,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Moss-etched steel mail forged from ancient ruin relics.',
     goldCost: 180,
     materials: { iron_ore: 6, emerald_shard: 2, ruin_core: 2 },
-    bonuses: { hp: 48, def: 5, att: 2 },
+    bonuses: { hp: 24, def: 2.5, att: 1 },
     accentHex: '#59c7b1',
   },
   {
@@ -102,7 +102,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Living amber-threaded armor that shrugs off titanic blows.',
     goldCost: 360,
     materials: { emerald_shard: 5, ruin_core: 2, deepwood_amber: 3 },
-    bonuses: { hp: 82, def: 8, mp: 10 },
+    bonuses: { hp: 41, def: 4, mp: 5 },
     accentHex: '#f0a846',
   },
 
@@ -115,7 +115,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Carved woodland pendant that quickens every step and dodge.',
     goldCost: 60,
     materials: { moss_herb: 3, emerald_shard: 1 },
-    bonuses: { spd: 3, mp: 4 },
+    bonuses: { spd: 1.5, mp: 2 },
     accentHex: '#7ef2c8',
   },
   {
@@ -126,7 +126,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Channels sunlit clarity into martial techniques.',
     goldCost: 165,
     materials: { emerald_shard: 4, ruin_core: 1 },
-    bonuses: { att: 4, mp: 12, spd: 2 },
+    bonuses: { att: 2, mp: 6, spd: 1 },
     accentHex: '#52e89d',
   },
   {
@@ -137,7 +137,7 @@ export const GEAR: GearDefinition[] = [
     description: 'Radiant heirloom uniting speed, might, and arcane depth.',
     goldCost: 330,
     materials: { emerald_shard: 4, deepwood_amber: 3 },
-    bonuses: { hp: 35, att: 6, mp: 16, spd: 4, crit: 0.05 },
+    bonuses: { hp: 18, att: 3, mp: 8, spd: 2, crit: 0.025 },
     accentHex: '#ffd75e',
   },
 ];

@@ -31,8 +31,9 @@ class InputManager {
 
   private onPointerDown = (e: PointerEvent): void => {
     audioEngine.unlock();
-    // Left-click directly on the Phaser canvas triggers Basic Sword Attack!
-    if (e.button !== 0 || gameStore.activeModal || !gameStore.save.seenIntro) return;
+    // Desktop mouse left-click directly on Phaser canvas triggers Basic Sword Attack
+    // (Skip touch pointers so mobile players use the dedicated ATK button without stray taps fighting the joystick!)
+    if (e.pointerType === 'touch' || e.button !== 0 || gameStore.activeModal || !gameStore.save.seenIntro) return;
     const target = e.target as HTMLElement | null;
     if (target && target.tagName === 'CANVAS') {
       eventBus.emit('player:attack');
@@ -114,9 +115,11 @@ class InputManager {
     }
 
     const jLen = Math.hypot(this.joyX, this.joyY);
-    if (jLen > 0.12) {
-      const clamped = Math.min(1, jLen);
-      return { x: (this.joyX / jLen) * clamped, y: (this.joyY / jLen) * clamped };
+    if (jLen > 0.14) {
+      // Crisp ARPG mobile joystick response curve:
+      // Smoothly hits 82%->100% full speed by just 36% tilt so gentle thumb pushes NEVER feel sluggish!
+      const speedMag = Math.min(1, 0.82 + ((jLen - 0.14) / 0.22) * 0.18);
+      return { x: (this.joyX / jLen) * speedMag, y: (this.joyY / jLen) * speedMag };
     }
 
     return { x: 0, y: 0 };

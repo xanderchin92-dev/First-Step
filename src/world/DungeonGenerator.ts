@@ -80,9 +80,10 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
   const def = DUNGEON_BY_ID[dungeonId];
   const zoneCount = def.phases.length;
 
-  // ~65-80% expanded dimensions per zone!
-  const zoneW = dungeonId === 'misty_deepwood' ? 56 : 52;
-  const rows = 46;
+  // ~65-80% expanded dimensions per zone; Misty Emerald Deepwood is 25-30% larger & more labyrinthine!
+  const isDeepwood = dungeonId === 'misty_deepwood';
+  const zoneW = isDeepwood ? 66 : 52;
+  const rows = isDeepwood ? 54 : 46;
   const cols = zoneCount * zoneW + 4;
 
   const grid: number[][] = Array.from({ length: rows }, () => Array(cols).fill(1));
@@ -174,13 +175,13 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
   const jitter = (max: number) => Math.floor((Math.random() - 0.5) * 2 * max);
 
   let spawnX = 5 * DUNGEON_TILE;
-  let spawnY = 23 * DUNGEON_TILE;
-  let exitPortal = { x: (cols - 6) * DUNGEON_TILE, y: 23 * DUNGEON_TILE };
+  let spawnY = Math.floor(rows / 2) * DUNGEON_TILE;
+  let exitPortal = { x: (cols - 6) * DUNGEON_TILE, y: Math.floor(rows / 2) * DUNGEON_TILE };
 
   for (let z = 0; z < zoneCount; z++) {
     const phase = def.phases[z];
     const ox = 2 + z * zoneW;
-    const mainY = 23; // Central main road Y across the expanded 46-row dungeon
+    const mainY = Math.floor(rows / 2); // Central main road Y
     const zoneRooms: DungeonRoom[] = [];
 
     // 1. Entry Vestibule on the West side of the central main road
@@ -261,7 +262,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
     const smallEastVault = makeRoom(
       `z${z}_sm_ev`,
       z,
-      ox + 42,
+      ox + (isDeepwood ? 52 : 42),
       bossOnNorth ? mainY + 8 : mainY - 13,
       5,
       5,
@@ -270,6 +271,54 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
     );
     smallRooms.push(smallEastVault);
     carveTunnel(bigEast.cx, bigEast.cy, smallEastVault.cx, smallEastVault.cy, 2, true);
+
+    // Misty Emerald Deepwood: +25-30% extra labyrinth complexity (extra interconnected deepwood glades,
+    // zig-zag dead-end false branches, flanking loop tunnels, and a deep outer sanctum wing!)
+    if (isDeepwood) {
+      const dwMidEast = makeRoom(`z${z}_dw_me`, z, ox + 46, mainY - 3 + jitter(1), 7, 7, 'skirmish', 'big');
+      const dwOppDeep = makeRoom(
+        `z${z}_dw_od`,
+        z,
+        ox + 48 + jitter(2),
+        bossOnNorth ? rows - 10 : 4,
+        6,
+        6,
+        'skirmish',
+        'medium'
+      );
+      const dwDecoyA = makeRoom(
+        `z${z}_dw_da`,
+        z,
+        ox + 56,
+        bossOnNorth ? mainY + 12 : mainY - 17,
+        5,
+        5,
+        'skirmish',
+        'small'
+      );
+      const dwDecoyB = makeRoom(
+        `z${z}_dw_db`,
+        z,
+        ox + 55,
+        bossOnNorth ? 5 : rows - 10,
+        5,
+        5,
+        'skirmish',
+        'small'
+      );
+      medRooms.push(dwMidEast, dwOppDeep);
+      smallRooms.push(dwDecoyA, dwDecoyB);
+
+      // Re-route east main road through dwMidEast with twisting dogleg tunnels & false turns!
+      carveTunnel(bigEast.cx, bigEast.cy, dwMidEast.cx, dwMidEast.cy, 3, true);
+      carveTunnel(dwMidEast.cx, dwMidEast.cy, ox + zoneW - 4, mainY, 3, false);
+      carveTunnel(oppMedE.cx, oppMedE.cy, dwOppDeep.cx, dwOppDeep.cy, 2, true);
+      carveTunnel(dwMidEast.cx, dwMidEast.cy, dwOppDeep.cx, dwOppDeep.cy, 2, false);
+      carveTunnel(dwOppDeep.cx, dwOppDeep.cy, dwDecoyA.cx, dwDecoyA.cy, 2, true);
+      carveTunnel(dwMidEast.cx, dwMidEast.cy, dwDecoyB.cx, dwDecoyB.cy, 2, false);
+      // False dead-end root corridor off oppMedW to heighten maze exploration
+      carveTunnel(oppMedW.cx, oppMedW.cy, ox + 17, bossOnNorth ? mainY + 15 : mainY - 16, 2, false);
+    }
 
     zoneRooms.push(...medRooms, ...smallRooms);
 
@@ -304,9 +353,10 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
           isElite: true,
           unlocksBarrier: true,
         });
-        if (dungeonId === 'mossveil_ruins' && z === 2) {
+        if (z === 2 && (dungeonId === 'mossveil_ruins' || dungeonId === 'misty_deepwood')) {
+          const rangedEliteId = dungeonId === 'misty_deepwood' ? 'deepwood_arcanist' : 'verdant_arcanist';
           spawns.push({
-            monsterId: 'verdant_arcanist',
+            monsterId: rangedEliteId,
             x: rx + 62,
             y: ry - 26,
             zoneIndex: z,
@@ -368,10 +418,15 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
           }
         }
       } else {
-        if (dungeonId === 'mossveil_ruins' && z === 2 && room.sizeClass === 'big' && !extraBarrier3RangedElitePlaced) {
+        if (
+          z === 2 &&
+          (dungeonId === 'mossveil_ruins' || dungeonId === 'misty_deepwood') &&
+          room.sizeClass === 'big' &&
+          !extraBarrier3RangedElitePlaced
+        ) {
           extraBarrier3RangedElitePlaced = true;
           spawns.push({
-            monsterId: 'verdant_arcanist',
+            monsterId: dungeonId === 'misty_deepwood' ? 'deepwood_arcanist' : 'verdant_arcanist',
             x: rx,
             y: ry,
             zoneIndex: z,

@@ -191,6 +191,9 @@ export class DungeonLighting {
       c.width = 128;
       c.height = 256;
       const ctx = c.getContext('2d')!;
+      ctx.save();
+      ctx.globalAlpha = 1.0;
+      ctx.globalCompositeOperation = 'source-over';
       const col = isDeepwood ? '126, 255, 200' : '123, 238, 255';
       const hGrad = ctx.createLinearGradient(0, 0, 128, 0);
       hGrad.addColorStop(0, `rgba(${col}, 0)`);
@@ -207,6 +210,7 @@ export class DungeonLighting {
       vGrad.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = vGrad;
       ctx.fillRect(0, 0, 128, 256);
+      ctx.restore();
       this.scene.textures.addCanvas(texKey, c);
     }
 

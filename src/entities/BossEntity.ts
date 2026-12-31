@@ -59,8 +59,13 @@ export class BossEntity extends MonsterEntity {
     hittingTaunt: boolean,
     ctx: MonsterUpdateContext
   ): void {
-    const isThornweaver = this.def.id === 'thornweaver_matriarch';
-    const isAdvancedTier = this.zoneIndex >= 1 || this.def.id === 'elder_bramble_stag';
+    const isThornweaver =
+      this.def.id === 'thornweaver_matriarch' || this.def.id === 'sylvan_matriarch';
+    const isAdvancedTier =
+      this.zoneIndex >= 1 ||
+      this.def.id === 'elder_bramble_stag' ||
+      this.def.id === 'thornback_behemoth' ||
+      this.def.id === 'sylvan_matriarch';
     const distToTarget = Math.hypot(targetX - this.x, targetY - this.y);
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
 

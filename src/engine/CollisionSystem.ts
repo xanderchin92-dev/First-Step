@@ -5,18 +5,51 @@ export interface SolidRect {
   h: number;
 }
 
+export type WalkablePolygon = Array<[number, number]>;
+
+function pointInPolygon(px: number, py: number, poly: WalkablePolygon): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const yi = poly[i][1];
+    const xj = poly[j][0];
+    const yj = poly[j][1];
+    const intersect =
+      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
 /**
- * Lightweight, deterministic circle-vs-AABB and map-bounds collision resolver.
- * Supports smooth wall sliding along both axes at 60 FPS with zero physics jitter.
+ * Lightweight, deterministic circle-vs-AABB, map-bounds, and optional floating-island
+ * walkable-polygon collision resolver. Supports smooth wall sliding along both axes at 60 FPS.
  */
 export class CollisionSystem {
   public mapWidth: number;
   public mapHeight: number;
   public solids: SolidRect[] = [];
+  private walkablePolygons: WalkablePolygon[] | null = null;
 
   constructor(mapWidth: number, mapHeight: number) {
     this.mapWidth = mapWidth;
     this.mapHeight = mapHeight;
+  }
+
+  /**
+   * Restricts walkable movement strictly to the union of the provided polygons
+   * (used on the floating Antigravity Village islands so characters cannot walk off cliffs or into voids).
+   */
+  public setWalkablePolygons(polygons: WalkablePolygon[] | null): void {
+    this.walkablePolygons = polygons;
+  }
+
+  public isPointOnWalkableTerrain(x: number, y: number): boolean {
+    if (!this.walkablePolygons) return true;
+    for (let i = 0; i < this.walkablePolygons.length; i++) {
+      if (pointInPolygon(x, y, this.walkablePolygons[i])) return true;
+    }
+    return false;
   }
 
   public addSolid(x: number, y: number, w: number, h: number): SolidRect {
@@ -39,17 +72,7 @@ export class CollisionSystem {
     ) {
       return true;
     }
-    for (let i = 0; i < this.solids.length; i++) {
-      const r = this.solids[i];
-      const closestX = Math.max(r.x, Math.min(x, r.x + r.w));
-      const closestY = Math.max(r.y, Math.min(y, r.y + r.h));
-      const dx = x - closestX;
-      const dy = y - closestY;
-      if (dx * dx + dy * dy < radius * radius) {
-        return true;
-      }
-    }
-    return false;
+    return this.collidesAny(x, y, radius);
   }
 
   public moveCircle(
@@ -124,6 +147,19 @@ export class CollisionSystem {
   }
 
   private collidesAny(cx: number, cy: number, radius: number): boolean {
+    // Floating-island walkable polygon check: center + subtle rim points must stay on walkable ground
+    if (this.walkablePolygons) {
+      const rim = Math.max(3, radius * 0.55);
+      if (
+        !this.isPointOnWalkableTerrain(cx, cy) ||
+        !this.isPointOnWalkableTerrain(cx - rim, cy) ||
+        !this.isPointOnWalkableTerrain(cx + rim, cy) ||
+        !this.isPointOnWalkableTerrain(cx, cy - rim) ||
+        !this.isPointOnWalkableTerrain(cx, cy + rim)
+      ) {
+        return true;
+      }
+    }
     const r2 = radius * radius;
     for (let i = 0; i < this.solids.length; i++) {
       const s = this.solids[i];

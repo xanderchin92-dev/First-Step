@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
+import { getRenderDpr } from './PhaserGame';
 
 /**
- * Responsive JRPG Camera Controller:
- * - Close, readable zoom (~1.25x on mobile/tablet, ~1.65x on desktop)
+ * Responsive HiDPI JRPG Camera Controller:
+ * - Renders at full native window.devicePixelRatio for razor-sharp maps & pixel art
+ * - Close, readable logical zoom (~1.55x mobile/tablet, ~2.05x desktop) scaled by DPR
  * - Smooth follow on Raseo with strict clamping inside map bounds
- * - Tactile screen shake helper
  */
 export class CameraController {
   private scene: Phaser.Scene;
@@ -31,20 +32,23 @@ export class CameraController {
   public applyZoom(): void {
     const cam = this.scene.cameras.main;
     if (!cam) return;
+    const dpr = getRenderDpr();
     const w = this.scene.scale.width;
     const h = this.scene.scale.height;
-    const minDim = Math.min(w, h);
+    const cssW = w / dpr;
+    const cssH = h / dpr;
+    const minCss = Math.min(cssW, cssH);
 
-    // Prominent Sea of Stars camera zoom (~1.55x mobile/tablet, ~2.05x desktop)
-    // so our tall 32x48 characters read crisply and heroically on screen!
-    let zoom = w <= 900 || minDim <= 540 ? 1.55 : 2.05;
+    // Prominent Sea of Stars logical zoom (~1.55x mobile/tablet, ~2.05x desktop) scaled by native DPR
+    const logicalZoom = cssW <= 900 || minCss <= 540 ? 1.55 : 2.05;
+    let zoom = logicalZoom * dpr;
 
     // Ensure viewport never shows outside map bounds
     const minZoomX = w / this.mapWidth;
     const minZoomY = h / this.mapHeight;
     zoom = Math.max(zoom, minZoomX, minZoomY);
 
-    cam.setZoom(Number(zoom.toFixed(2)));
+    cam.setZoom(Number(zoom.toFixed(3)));
   }
 
   public shake(durationMs = 110, intensity = 0.006): void {

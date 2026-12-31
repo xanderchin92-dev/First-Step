@@ -24,27 +24,34 @@ export const MobileControls: React.FC = () => {
   const joyOrigin = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [knob, setKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  const MAX_RADIUS = 38;
+  const MAX_RADIUS = 40;
 
   const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.preventDefault();
     if (joyPointerId.current !== null) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     joyPointerId.current = e.pointerId;
     const rect = e.currentTarget.getBoundingClientRect();
-    joyOrigin.current = {
-      x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 2,
-    };
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    // Anchor gently toward initial thumb touch (within 12px of pad center) for effortless mobile steering
+    const offX = Math.max(-12, Math.min(12, e.clientX - cx));
+    const offY = Math.max(-12, Math.min(12, e.clientY - cy));
+    joyOrigin.current = { x: cx + offX * 0.45, y: cy + offY * 0.45 };
     updateJoy(e.clientX, e.clientY);
   };
 
   const handleJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (joyPointerId.current !== e.pointerId) return;
+    e.stopPropagation();
+    e.preventDefault();
     updateJoy(e.clientX, e.clientY);
   };
 
   const handleJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (joyPointerId.current !== e.pointerId) return;
+    e.stopPropagation();
     joyPointerId.current = null;
     setKnob({ x: 0, y: 0 });
     inputManager.setJoystick(0, 0);
@@ -54,11 +61,18 @@ export const MobileControls: React.FC = () => {
     const dx = clientX - joyOrigin.current.x;
     const dy = clientY - joyOrigin.current.y;
     const dist = Math.hypot(dx, dy);
+    if (dist < 4) {
+      setKnob({ x: 0, y: 0 });
+      inputManager.setJoystick(0, 0);
+      return;
+    }
     const clamped = Math.min(dist, MAX_RADIUS);
-    const nx = dist > 1 ? (dx / dist) * clamped : 0;
-    const ny = dist > 1 ? (dy / dist) * clamped : 0;
-    setKnob({ x: nx, y: ny });
-    inputManager.setJoystick(nx / MAX_RADIUS, ny / MAX_RADIUS);
+    const ux = dx / dist;
+    const uy = dy / dist;
+    setKnob({ x: ux * clamped, y: uy * clamped });
+    // Send clean normalized direction scaled by crisp tilt magnitude
+    const normMag = Math.min(1, dist / (MAX_RADIUS * 0.72));
+    inputManager.setJoystick(ux * normMag, uy * normMag);
   };
 
   const potionSlots = save.equippedPotions ?? ['hp_potion', 'mp_potion'];
@@ -122,7 +136,8 @@ export const MobileControls: React.FC = () => {
           onPointerMove={handleJoyMove}
           onPointerUp={handleJoyUp}
           onPointerCancel={handleJoyUp}
-          className="relative w-28 h-28 rounded-full bg-[#1a130e]/55 border-2 border-[#c99d56]/60 backdrop-blur-[2px] flex items-center justify-center touch-none"
+          onLostPointerCapture={handleJoyUp}
+          className="relative w-28 h-28 rounded-full bg-[#1a130e]/55 border-2 border-[#c99d56]/60 backdrop-blur-[2px] flex items-center justify-center touch-none select-none"
         >
           <div className="w-10 h-10 rounded-full border border-[#c99d56]/25" />
           <div

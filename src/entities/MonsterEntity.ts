@@ -106,7 +106,15 @@ export class MonsterEntity implements CombatTarget {
       verdant_arcanist: { key: 'world_mob_ruin_beetle', scale: 0.96, shadowW: 0.98, shadowH: 0.58 },
       bramble_imp: { key: 'world_mob_bramble_beast', scale: 0.72, shadowW: 0.82, shadowH: 0.48 },
       root_stalker: { key: 'world_mob_bramble_beast', scale: 0.84, shadowW: 0.94, shadowH: 0.54 },
-      canopy_hopper: { key: 'world_mob_bramble_beast', scale: 0.76, shadowW: 0.86, shadowH: 0.5 },
+      canopy_hopper: { key: 'world_mob_horned_slime', scale: 0.84, shadowW: 0.78, shadowH: 0.48 },
+      mire_toadstool: { key: 'world_mob_ruin_beetle', scale: 0.82, shadowW: 0.8, shadowH: 0.48 },
+      thornback_behemoth: { key: 'world_mob_forest_brute', scale: 1.08, shadowW: 1.22, shadowH: 0.72 },
+      gloomroot_prowler: { key: 'world_mob_bramble_beast', scale: 0.88, shadowW: 0.98, shadowH: 0.56 },
+      amber_spore_weaver: { key: 'world_mob_ruin_beetle', scale: 0.84, shadowW: 0.82, shadowH: 0.5 },
+      sylvan_matriarch: { key: 'boss_thornweaver_idle_0', scale: 1.04, shadowW: 1.24, shadowH: 0.72 },
+      ancient_bark_golem: { key: 'mob_ruin_golem_idle', scale: 0.94, shadowW: 1.02, shadowH: 0.58 },
+      twilight_wraith: { key: 'world_mob_ruin_beetle', scale: 0.82, shadowW: 0.8, shadowH: 0.48 },
+      deepwood_arcanist: { key: 'world_mob_ruin_beetle', scale: 1.0, shadowW: 1.02, shadowH: 0.6 },
     };
 
     const up = upgradedMap[monsterId];
@@ -457,8 +465,11 @@ export class MonsterEntity implements CombatTarget {
 
   protected syncVisuals(): void {
     if (this.upgradedTextureKey) {
-      // Multi-frame animations for Barrier 2 Thornweaver Matriarch & Barrier 3 Ruin Golem Guard!
-      if (this.def.id === 'thornweaver_matriarch' && this.scene.textures.exists('boss_thornweaver_idle_1')) {
+      // Multi-frame animations for Barrier 2 Thornweaver/Sylvan Queen & Barrier 3 Ruin/Ancient Bark Golem!
+      if (
+        (this.def.id === 'thornweaver_matriarch' || this.def.id === 'sylvan_matriarch') &&
+        this.scene.textures.exists('boss_thornweaver_idle_1')
+      ) {
         const key = this.attackPoseKey
           ? this.attackPoseKey
           : Math.floor(this.animClock * 2.4) % 2 === 0
@@ -467,7 +478,10 @@ export class MonsterEntity implements CombatTarget {
         if (this.sprite.texture.key !== key && this.scene.textures.exists(key)) {
           this.sprite.setTexture(key);
         }
-      } else if (this.def.id === 'hollow_moss_knight' && this.scene.textures.exists('mob_ruin_golem_walk')) {
+      } else if (
+        (this.def.id === 'hollow_moss_knight' || this.def.id === 'ancient_bark_golem') &&
+        this.scene.textures.exists('mob_ruin_golem_walk')
+      ) {
         const key = this.attackPoseKey
           ? this.attackPoseKey
           : Math.floor(this.animClock * 3.0) % 2 === 0
@@ -478,13 +492,16 @@ export class MonsterEntity implements CombatTarget {
         }
       }
 
-      // Lively squash-and-stretch bouncy motion for Horned Moss Slime, heavy breathing for Brute/Beast/Beetle/Golem
-      const isSlime = this.def.id === 'moss_slime';
+      // Lively squash-and-stretch bouncy motion for Horned Moss Slime / Canopy Hopper, heavy breathing for others
+      const isSlime = this.def.id === 'moss_slime' || this.def.id === 'canopy_hopper';
       const freq = isSlime ? 5.6 : 3.8;
       const wave = Math.sin(this.animClock * freq);
       const sqX = this.baseScale * (1 - wave * (isSlime ? 0.065 : 0.024));
       const sqY = this.baseScale * (1 + wave * (isSlime ? 0.075 : 0.032));
       const hopY = isSlime ? Math.max(0, wave) * 4.5 : Math.abs(wave) * 1.4;
+      // Lock 100% solid normal rendering on every monster & boss sprite
+      this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+      this.sprite.setAlpha(1);
       this.sprite.setScale(this.facingLeft ? -sqX : sqX, sqY);
       this.sprite.setPosition(Math.round(this.x), Math.round(this.y - hopY));
       this.sprite.setDepth(this.y);
@@ -496,6 +513,8 @@ export class MonsterEntity implements CombatTarget {
       const frame = Math.floor(this.animClock * 4.2) % 4;
       const key = `mob_${this.def.id}_${frame}`;
       this.sprite.setTexture(this.scene.textures.exists(key) ? key : `mob_${this.def.id}_0`);
+      this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+      this.sprite.setAlpha(1);
       this.sprite.setFlipX(this.facingLeft);
       this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
       this.sprite.setDepth(this.y);

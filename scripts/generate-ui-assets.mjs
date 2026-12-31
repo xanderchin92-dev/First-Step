@@ -96,8 +96,8 @@ async function generateSkillIcons() {
 
   const specs = [
     { id: 'whirlwind_slash', img: raseoSheet, fw: 128, fh: 92, col: 4, row: 3, bg: '#0c2836', glow: '#45e8ff' },
-    { id: 'piercing_thrust', file: 'skill_piercing_thrust.png', fw: 192, fh: 128, col: 2, row: 1, bg: '#0f2338', glow: '#62d9ff' },
-    { id: 'gale_rush', file: 'skill_gale_rush.png', fw: 192, fh: 128, col: 2, row: 1, bg: '#0d2b22', glow: '#64f2a6' },
+    { id: 'piercing_thrust', file: 'skill_piercing_thrust.png', fw: 240, fh: 160, col: 0, row: 1, bg: '#0f2338', glow: '#62d9ff' },
+    { id: 'gale_rush', file: 'skill_gale_rush.png', fw: 240, fh: 160, col: 1, row: 1, bg: '#0d2b22', glow: '#64f2a6' },
     { id: 'arcane_spark', file: 'skill_arcane_spark.png', fw: 192, fh: 128, col: 2, row: 1, bg: '#1e1836', glow: '#ffe078' },
     { id: 'aegis_pulse', file: 'skill_aegis_pulse.png', fw: 192, fh: 128, col: 2, row: 0, bg: '#2e220f', glow: '#ffd761' },
     { id: 'tempest_flurry', file: 'skill_tempest_flurry.png', fw: 192, fh: 128, col: 2, row: 1, bg: '#0c2b2c', glow: '#45f5cb' },

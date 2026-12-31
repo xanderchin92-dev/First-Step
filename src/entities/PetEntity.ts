@@ -10,6 +10,7 @@ import { CombatTarget } from '../combat/CombatSystem';
 export interface PetWorldHooks {
   getEnemies: () => Array<CombatTarget & { tauntTarget?: { x: number; y: number; timer: number } }>;
   loot?: LootSystem;
+  collision?: import('../engine/CollisionSystem').CollisionSystem;
   collectNearbyChestOrNode?: (x: number, y: number, radius: number) => { x: number; y: number } | null;
 }
 
@@ -49,6 +50,12 @@ export class PetEntity {
   private skillAnimTimer = 0;
   private skillAnimDuration = 0.7;
   private facingLeft = false;
+
+  // Lively small-area combat strafing / flanking state (pets roam & dart in rather than sticking on monster's face!)
+  private skirmishAngle = Math.random() * Math.PI * 2;
+  private skirmishDir = Math.random() < 0.5 ? 1 : -1;
+  private skirmishShiftTimer = 0.6 + Math.random() * 1.0;
+  private skirmishRadiusJitter = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -102,19 +109,32 @@ export class PetEntity {
     const enemies = hooks.getEnemies().filter((e) => e.alive && !e.isDummy);
     const nearestEnemy = this.findNearest(enemies, playerX, playerY, 175);
 
-    // Default follow position around Raseo
+    // Update lively small-area combat roam/strafe angle
+    this.skirmishShiftTimer -= dtSec;
+    if (this.skirmishShiftTimer <= 0) {
+      this.skirmishShiftTimer = 1.0 + Math.random() * 0.9;
+      if (Math.random() < 0.45) this.skirmishDir *= -1;
+      this.skirmishAngle += this.skirmishDir * (0.65 + Math.random() * 0.85);
+      this.skirmishRadiusJitter = (Math.random() - 0.5) * 14;
+    } else if (nearestEnemy) {
+      this.skirmishAngle += this.skirmishDir * dtSec * 0.95;
+    }
+
+    // Default follow position around Raseo (gentle organic idle sway)
     const sideAngle = this.slotIndex === 0 ? 2.4 : 0.75;
-    let targetX = playerX + Math.cos(sideAngle) * 30;
-    let targetY = playerY + Math.sin(sideAngle) * 24;
+    let targetX = playerX + Math.cos(sideAngle + Math.sin(this.animClock * 0.7) * 0.25) * 32;
+    let targetY = playerY + Math.sin(sideAngle + Math.sin(this.animClock * 0.7) * 0.25) * 24;
     let moveSpeed = 132;
 
     // Acorn Ferret: Nimble Forager — dashes to collect floor drops, open chests, and mine/gather ore
+    let isFetchingLoot = false;
     if (this.petId === 'acorn_ferret') {
       // Also pull nearby floor drops smoothly toward Acorn Ferret!
       hooks.loot?.pullToward(this.x, this.y, dtSec, 80);
 
       const drop = this.findNearestDrop(hooks.loot, playerX, playerY, 210);
       if (drop) {
+        isFetchingLoot = true;
         targetX = drop.x;
         targetY = drop.y;
         moveSpeed = 215;
@@ -126,6 +146,7 @@ export class PetEntity {
       } else if (this.skillTimer <= 0 && hooks.collectNearbyChestOrNode) {
         const collectedPos = hooks.collectNearbyChestOrNode(playerX, playerY, 165);
         if (collectedPos) {
+          isFetchingLoot = true;
           this.vfx.spawnWindRibbon(this.x, this.y - 6, collectedPos.x, collectedPos.y - 6, 0xf5b85b, 0xfff0b3, 10, 220);
           this.x = collectedPos.x;
           this.y = collectedPos.y;
@@ -133,37 +154,71 @@ export class PetEntity {
           this.skillTimer = def.skillCooldown ?? 1.6;
         }
       }
-    } else if (nearestEnemy && def.attackType === 'melee') {
-      const dToEnemy = Math.hypot(nearestEnemy.x - this.x, nearestEnemy.y - this.y);
-      if (dToEnemy > 26) {
-        targetX = nearestEnemy.x;
-        targetY = nearestEnemy.y;
-        moveSpeed = 140;
+    }
+
+    // Lively Combat Engagement AI: roam/strafe around a small area and dart in for hits (never stick motionless on monster's face!)
+    if (!isFetchingLoot && nearestEnemy) {
+      const slotOffset = this.slotIndex === 0 ? 0 : Math.PI * 0.85;
+      const orbitAng = this.skirmishAngle + slotOffset;
+
+      if (def.attackType === 'melee') {
+        const readyToDartIn = this.attackTimer <= 0.48 || this.attackAnimTimer > 0;
+        // Dart to a clean flanking spot (enemy.radius + 14px) when striking, then circle back to 52px skirmish ring!
+        const desiredRadius = readyToDartIn
+          ? Math.max(28, nearestEnemy.radius + 14)
+          : Math.max(46, nearestEnemy.radius + 36) + this.skirmishRadiusJitter;
+        targetX = nearestEnemy.x + Math.cos(orbitAng) * desiredRadius;
+        targetY = nearestEnemy.y + Math.sin(orbitAng) * (desiredRadius * 0.78);
+        moveSpeed = readyToDartIn ? 168 : 112;
+      } else {
+        // Ranged pets weave & strafe in a graceful mid-range skirmish arc around the engaged target
+        const desiredRadius = 76 + this.skirmishRadiusJitter;
+        const midX = nearestEnemy.x * 0.65 + playerX * 0.35;
+        const midY = nearestEnemy.y * 0.65 + playerY * 0.35;
+        targetX = midX + Math.cos(orbitAng) * desiredRadius;
+        targetY = midY + Math.sin(orbitAng) * (desiredRadius * 0.76);
+        moveSpeed = 108;
       }
     }
 
-    // Smooth movement toward target
+    // Smooth movement toward target (respecting floating-island walkable boundaries when collision is provided!)
     const dx = targetX - this.x;
     const dy = targetY - this.y;
     const dist = Math.hypot(dx, dy);
     const isMoving = dist > 4;
     if (isMoving) {
       const step = Math.min(dist, moveSpeed * dtSec);
-      this.x += (dx / dist) * step;
-      this.y += (dy / dist) * step;
+      const sx = (dx / dist) * step;
+      const sy = (dy / dist) * step;
+      if (hooks.collision) {
+        const next = hooks.collision.moveCircle(this.x, this.y, sx, sy, 8);
+        this.x = next.x;
+        this.y = next.y;
+      } else {
+        this.x += sx;
+        this.y += sy;
+      }
       if (Math.abs(dx) > 1.5) this.facingLeft = dx < 0;
     }
 
-    // Snap back if player dashed far away
-    if (Math.hypot(playerX - this.x, playerY - this.y) > 250) {
-      this.x = playerX + (this.slotIndex === 0 ? -24 : 24);
-      this.y = playerY + 12;
+    // Snap back onto walkable terrain near Raseo if player dashed far away
+    if (Math.hypot(playerX - this.x, playerY - this.y) > 220) {
+      const snapX = playerX + (this.slotIndex === 0 ? -18 : 18);
+      const snapY = playerY + 10;
+      if (hooks.collision) {
+        const safe = hooks.collision.findNearestWalkable(snapX, snapY, 8);
+        this.x = safe.x;
+        this.y = safe.y;
+      } else {
+        this.x = snapX;
+        this.y = snapY;
+      }
     }
 
     // Basic auto-attack (melee or ranged)
     if (nearestEnemy && this.attackTimer <= 0) {
       const distToMob = Math.hypot(nearestEnemy.x - this.x, nearestEnemy.y - this.y);
-      const maxRange = def.attackType === 'ranged' ? 150 : 40;
+      const maxRange = def.attackType === 'ranged' ? 160 : Math.max(44, nearestEnemy.radius + 28);
       if (distToMob <= maxRange) {
         const stats = gameStore.getStats();
         const dmg = Math.max(1, Math.round(stats.att * def.attackDamageRatio));
@@ -238,8 +293,13 @@ export class PetEntity {
       this.sprite.setFlipX(this.facingLeft);
     }
 
+    // Lock 100% solid normal rendering on active pets every frame (never leak alpha or additive blend!)
+    this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+    this.sprite.setAlpha(1);
     this.sprite.setPosition(Math.round(this.x), Math.round(this.y - hoverOffset));
     this.sprite.setDepth(this.y);
+    this.shadow.setBlendMode(Phaser.BlendModes.NORMAL);
+    this.shadow.setAlpha(1);
     this.shadow.setPosition(Math.round(this.x - 3), Math.round(this.y + 2));
     this.shadow.setDepth(this.y - 10);
   }

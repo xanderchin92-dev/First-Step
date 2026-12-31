@@ -8,34 +8,57 @@ import { CombatSystem } from '../combat/CombatSystem';
 
 interface SkillSheetConfig {
   textureKey: string;
-  scale: number; // Scales 192x128 skill frame (~2.0x normal draw box) so Raseo's body stays 100% identical to idle/run height!
+  scale: number;
   footOriginY: number;
+  framesPerRow: 4 | 5;
+  /** Normalized cumulative frame progress thresholds for Row 1 (base) & Row 2 (Rank 3 combo) */
+  baseThresholds?: number[];
+  comboThresholds?: number[];
 }
 
 interface ActiveSkillAnim {
   config: SkillSheetConfig;
-  baseFrame: number; // 0 for Row 1 (Base Skill, frames 0..3), 4 for Row 2 (Rank 3 Combo, frames 4..7)
+  isCombo: boolean;
+  baseFrame: number; // 0 for Row 1 (Base Skill), framesPerRow for Row 2 (Rank 3 Combo)
   timer: number;
   duration: number;
   flipLeft: boolean;
 }
 
 /**
- * Custom 8-frame pixel-art skill sheets (4 cols x 2 rows, 192x128/frame).
- * Normal `raseo_actions` is 128x92 drawn at 0.84 (~53px body height).
- * Each skill sheet renders at ~1.14-1.24 scale (~220-240px wide, ~2.0-2.2x normal draw box)
- * anchored strictly on Raseo's boots so his body height matches idle/run 1:1 while VFX extends outward!
+ * Custom individual pixel-art skill sheets:
+ * - Gale Rush & Piercing Thrust: 5 cols x 2 rows (10 frames, 240x160) calibrated 1:1 to raseo_actions
+ *   head-to-boot height so they draw at exact baseScale (0.84) with ZERO body shrinking!
+ * - Other 7 skills: 4 cols x 2 rows (8 frames, 192x128) drawn at ~1.16-1.24 scale.
  */
 const INDIVIDUAL_SKILL_CONFIGS: Partial<Record<SkillId, SkillSheetConfig>> = {
-  piercing_thrust: { textureKey: 'raseo_skill_piercing_thrust', scale: 1.15, footOriginY: 0.848 },
-  gale_rush: { textureKey: 'raseo_skill_gale_rush', scale: 1.14, footOriginY: 0.835 },
-  arcane_spark: { textureKey: 'raseo_skill_arcane_spark', scale: 1.2, footOriginY: 0.855 },
-  aegis_pulse: { textureKey: 'raseo_skill_aegis_pulse', scale: 1.2, footOriginY: 0.855 },
-  tempest_flurry: { textureKey: 'raseo_skill_tempest_flurry', scale: 1.16, footOriginY: 0.855 },
-  meteor_cleave: { textureKey: 'raseo_skill_meteor_cleave', scale: 1.18, footOriginY: 0.84 },
-  phantom_blitz: { textureKey: 'raseo_skill_phantom_blitz', scale: 1.24, footOriginY: 0.855 },
-  astral_nova: { textureKey: 'raseo_skill_astral_nova', scale: 1.18, footOriginY: 0.83 },
-  ironclad_vigor: { textureKey: 'raseo_skill_ironclad_vigor', scale: 1.18, footOriginY: 0.84 },
+  piercing_thrust: {
+    textureKey: 'raseo_skill_piercing_thrust',
+    scale: 0.84, // Locked 1:1 to Base Raseo head-to-boot height!
+    footOriginY: 0.85,
+    framesPerRow: 5,
+    // Base: 1-3 channel (0..0.48), 4 lunge (0.48..0.68), 5 peak razor thrust (0.68..1.00)
+    baseThresholds: [0.16, 0.32, 0.48, 0.68, 1.0],
+    // Rank 3 Dragon Fang Skewer: 6 immediate dragon burst (0..0.34), 7 shockwave (0.34..0.54), 8 crackling (0.54..0.72), 9-10 recovery
+    comboThresholds: [0.34, 0.54, 0.72, 0.86, 1.0],
+  },
+  gale_rush: {
+    textureKey: 'raseo_skill_gale_rush',
+    scale: 0.84, // Locked 1:1 to Base Raseo head-to-boot height!
+    footOriginY: 0.85,
+    framesPerRow: 5,
+    // Base: 1-2 wind-up/raise (0..0.32), 3-4 forward wind-ribbon dash (0.32..0.74), 5 crescent slash finish (0.74..1.00)
+    baseThresholds: [0.16, 0.32, 0.54, 0.74, 1.0],
+    // Rank 3 Zephyr Rebound: 6 charge (0..0.20), 7 leaping snap-back crescent (0.20..0.52), 8-10 spin/crouch/recovery
+    comboThresholds: [0.2, 0.52, 0.68, 0.84, 1.0],
+  },
+  arcane_spark: { textureKey: 'raseo_skill_arcane_spark', scale: 1.2, footOriginY: 0.855, framesPerRow: 4 },
+  aegis_pulse: { textureKey: 'raseo_skill_aegis_pulse', scale: 1.2, footOriginY: 0.855, framesPerRow: 4 },
+  tempest_flurry: { textureKey: 'raseo_skill_tempest_flurry', scale: 1.16, footOriginY: 0.855, framesPerRow: 4 },
+  meteor_cleave: { textureKey: 'raseo_skill_meteor_cleave', scale: 1.18, footOriginY: 0.84, framesPerRow: 4 },
+  phantom_blitz: { textureKey: 'raseo_skill_phantom_blitz', scale: 1.24, footOriginY: 0.855, framesPerRow: 4 },
+  astral_nova: { textureKey: 'raseo_skill_astral_nova', scale: 1.18, footOriginY: 0.83, framesPerRow: 4 },
+  ironclad_vigor: { textureKey: 'raseo_skill_ironclad_vigor', scale: 1.18, footOriginY: 0.84, framesPerRow: 4 },
 };
 
 /**
@@ -138,7 +161,8 @@ export class Player {
     if (!config || !this.scene.textures.exists(config.textureKey)) return;
     this.activeSkillAnim = {
       config,
-      baseFrame: isCombo ? 4 : 0,
+      isCombo,
+      baseFrame: isCombo ? config.framesPerRow : 0,
       timer: durationSec,
       duration: durationSec,
       flipLeft,
@@ -253,7 +277,8 @@ export class Player {
       dy = dodgeVel.vy * dtSec;
       this.setFacingFromAngle(Math.atan2(dodgeVel.vy, dodgeVel.vx));
     } else if (moveMag > 0.05) {
-      const swingFactor = combat.isAttackAnimating ? 0.52 : 1.0;
+      // Smooth responsive movement even while swinging (0.80 instead of 0.52 so mobile kiting feels effortless!)
+      const swingFactor = combat.isAttackAnimating ? 0.8 : 1.0;
       dx = move.x * stats.moveSpeed * swingFactor * dtSec;
       dy = move.y * stats.moveSpeed * swingFactor * dtSec;
       this.setFacingFromAngle(Math.atan2(move.y, move.x));
@@ -312,10 +337,22 @@ export class Player {
         this.activeSkillAnim &&
         this.scene.textures.exists(this.activeSkillAnim.config.textureKey)
       ) {
-        // Custom 8-frame pixel-art skill sheet drawn at enlarged scale so Raseo's body stays 1:1 with idle/run!
-        const { config, baseFrame } = this.activeSkillAnim;
-        const prog = 1 - this.activeSkillAnim.timer / this.activeSkillAnim.duration;
-        const step = prog < 0.22 ? 0 : prog < 0.44 ? 1 : prog < 0.78 ? 2 : 3;
+        // Custom 8-frame or 10-frame pixel-art skill sheet anchored strictly on Raseo's boots!
+        const { config, isCombo, baseFrame } = this.activeSkillAnim;
+        const prog = Math.max(0, Math.min(0.999, 1 - this.activeSkillAnim.timer / this.activeSkillAnim.duration));
+        let step = 0;
+        const thresholds = isCombo ? config.comboThresholds : config.baseThresholds;
+        if (thresholds && thresholds.length === config.framesPerRow) {
+          step = thresholds.length - 1;
+          for (let i = 0; i < thresholds.length; i++) {
+            if (prog < thresholds[i]) {
+              step = i;
+              break;
+            }
+          }
+        } else {
+          step = prog < 0.22 ? 0 : prog < 0.44 ? 1 : prog < 0.78 ? 2 : 3;
+        }
         this.sprite.setOrigin(0.5, config.footOriginY);
         this.sprite.setTexture(config.textureKey, baseFrame + step);
         flipLeft = this.activeSkillAnim.flipLeft;

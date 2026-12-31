@@ -34,16 +34,28 @@ export const DUNGEONS: DungeonDefinition[] = [
   {
     id: 'misty_deepwood',
     name: 'Misty Emerald Deepwood',
-    subtitle: '1 Barrier · Ancient Gnarled Canopy',
-    recommendedLevel: 6,
+    subtitle: '3 Barriers · Intricate Twilight Labyrinth',
+    recommendedLevel: 8,
     description:
-      'A lush, mist-veiled woodland floor laced with gnarled ancient roots and glowing spores. Home to fierce forest beasts and the majestic Elder Bramble Stag.',
+      'An overgrown, labyrinthine woodland laced with twisting root tunnels, false passages, and fierce emerald predators twice as deadly as the Mossveil Ruins. Break 3 ancient barriers to reach the Elder Bramble Stag.',
     requiresRuinsClear: true,
     phases: [
       {
         phaseIndex: 0,
-        label: 'Deepwood Heart — Bramble Glade',
+        label: 'Phase I — Whispering Rootlands',
         monsters: ['root_stalker', 'canopy_hopper', 'mire_toadstool'],
+        eliteId: 'thornback_behemoth',
+      },
+      {
+        phaseIndex: 1,
+        label: 'Phase II — Twilight Spore Hollow',
+        monsters: ['gloomroot_prowler', 'amber_spore_weaver', 'mire_toadstool'],
+        eliteId: 'sylvan_matriarch',
+      },
+      {
+        phaseIndex: 2,
+        label: 'Phase III — Elder Stag Sanctum',
+        monsters: ['ancient_bark_golem', 'twilight_wraith', 'gloomroot_prowler'],
         eliteId: 'elder_bramble_stag',
       },
     ],

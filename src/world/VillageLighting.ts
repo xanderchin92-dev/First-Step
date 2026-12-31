@@ -50,6 +50,7 @@ export class VillageLighting {
     this.buildDiagonalGodRays();
     this.buildSunMotes();
     this.canopyVignette = this.buildOverhangingBranchVignette();
+    this.canopyVignette.setVisible(false); // Keep floating-island sky horizon completely clean & unobstructed!
     this.onResizeBound = () => this.syncCanopyVignette();
     this.scene.scale.on('resize', this.onResizeBound);
     this.syncCanopyVignette();
@@ -132,22 +133,25 @@ export class VillageLighting {
       c.width = 256;
       c.height = 192;
       const ctx = c.getContext('2d')!;
+      ctx.save();
+      ctx.globalAlpha = 1.0;
+      ctx.globalCompositeOperation = 'source-over';
 
-      // Subtle cool woodland shade vignette around outer perimeter & bottom-left
-      const vig = ctx.createRadialGradient(148, 86, 40, 128, 96, 165);
+      // Ultra-light sunlit top-right atmosphere without washing out sprites
+      const vig = ctx.createRadialGradient(148, 86, 52, 128, 96, 175);
       vig.addColorStop(0, 'rgba(20, 18, 36, 0.0)');
-      vig.addColorStop(0.68, 'rgba(22, 18, 44, 0.14)');
-      vig.addColorStop(1, 'rgba(18, 14, 38, 0.34)');
+      vig.addColorStop(0.76, 'rgba(22, 18, 44, 0.06)');
+      vig.addColorStop(1, 'rgba(18, 14, 38, 0.16)');
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, 256, 192);
 
-      // Gentle warm golden sunlight bloom entering from TOP-RIGHT
       const sun = ctx.createRadialGradient(236, 12, 8, 224, 24, 150);
-      sun.addColorStop(0, 'rgba(255, 228, 148, 0.24)');
-      sun.addColorStop(0.55, 'rgba(255, 206, 110, 0.08)');
+      sun.addColorStop(0, 'rgba(255, 228, 148, 0.16)');
+      sun.addColorStop(0.55, 'rgba(255, 206, 110, 0.05)');
       sun.addColorStop(1, 'rgba(255, 200, 100, 0)');
       ctx.fillStyle = sun;
       ctx.fillRect(0, 0, 256, 192);
+      ctx.restore();
 
       this.scene.textures.addCanvas(key, c);
     }
@@ -168,6 +172,9 @@ export class VillageLighting {
       c.width = 128;
       c.height = 256;
       const ctx = c.getContext('2d')!;
+      ctx.save();
+      ctx.globalAlpha = 1.0;
+      ctx.globalCompositeOperation = 'source-over';
       // Horizontal soft Gaussian-like beam profile
       const hGrad = ctx.createLinearGradient(0, 0, 128, 0);
       hGrad.addColorStop(0, 'rgba(255, 232, 156, 0)');
@@ -187,6 +194,7 @@ export class VillageLighting {
       vGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = vGrad;
       ctx.fillRect(0, 0, 128, 256);
+      ctx.restore();
       this.scene.textures.addCanvas(texKey, c);
     }
 
@@ -234,20 +242,21 @@ export class VillageLighting {
     x: number,
     y: number,
     scale = 0.9,
-    alpha = 0.52,
+    alpha = 0.28,
     flickerAmp = 0.06,
     flickerSpeed = 0.005
   ): void {
+    // Keep soft lantern light pools gentle and grounded BELOW character sprites so Raseo & pets stay 100% crisp & solid!
     const img = this.scene.add.image(x, y, 'glow_warm_point');
     img.setBlendMode(Phaser.BlendModes.ADD);
     img.setScale(scale);
-    img.setAlpha(alpha);
-    img.setDepth(6300);
+    img.setAlpha(Math.min(0.28, alpha));
+    img.setDepth(-26);
 
     this.pointLights.push({
       img,
       baseScale: scale,
-      baseAlpha: alpha,
+      baseAlpha: Math.min(0.28, alpha),
       flickerSpeed,
       flickerAmp,
       phase: Math.random() * Math.PI * 2,
