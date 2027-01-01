@@ -36,6 +36,8 @@ export class NpcEntity {
   private animClock = Math.random() * 5;
   private finnDialogueBg?: Phaser.GameObjects.Graphics;
   private finnDialogueText?: Phaser.GameObjects.Text;
+  private finnBubbleTimer = 0;
+  private finnBubbleArmed = true;
 
   constructor(scene: Phaser.Scene, cfg: NpcConfig) {
     this.id = cfg.id;
@@ -73,21 +75,22 @@ export class NpcEntity {
       this.finnDialogueBg.setDepth(6800);
       this.finnDialogueBg.setVisible(false);
 
+      // Compact crisp dialogue bubble (~200px max width on screen at 2.05x zoom)
       this.finnDialogueText = scene.add.text(
         cfg.x,
-        cfg.y - 68,
-        '"The waters of Mossveil have been restless since\nthe Dungeon Gate opened, young Raseo.\nCare to cast a line?"',
+        cfg.y - 62,
+        '"The waters of Mossveil have been restless since the Dungeon Gate opened. Care to cast a line?"',
         {
-          fontFamily: '"Nunito", sans-serif',
-          fontSize: '9px',
-          fontStyle: 'bold',
+          fontFamily: '"Silkscreen", monospace',
+          fontSize: '10px',
           color: '#fef3d1',
           align: 'center',
-          lineSpacing: 2,
-          stroke: '#120d09',
-          strokeThickness: 2,
+          lineSpacing: 3,
+          wordWrap: { width: 196, useAdvancedWrap: true },
+          resolution: 2,
         }
       );
+      this.finnDialogueText.setScale(0.48);
       this.finnDialogueText.setOrigin(0.5, 1);
       this.finnDialogueText.setDepth(6805);
       this.finnDialogueText.setVisible(false);
@@ -133,7 +136,21 @@ export class NpcEntity {
         playerX !== undefined && playerY !== undefined
           ? Math.hypot(playerX - this.x, playerY - this.y)
           : 999;
-      const inDialogue = gameStore.activeModal === 'finn' || dist <= 88;
+      const inRange = dist <= 78;
+      if (inRange && !gameStore.activeModal) {
+        if (this.finnBubbleArmed) {
+          this.finnBubbleArmed = false;
+          this.finnBubbleTimer = 3.8;
+        }
+      } else {
+        this.finnBubbleTimer = 0;
+        if (dist > 92) this.finnBubbleArmed = true;
+      }
+      if (this.finnBubbleTimer > 0) {
+        this.finnBubbleTimer = Math.max(0, this.finnBubbleTimer - dtSec);
+      }
+
+      const inDialogue = gameStore.activeModal === 'finn' || inRange;
 
       if (inDialogue) {
         if (this.sprite.texture.key !== 'finn_talk' && this.sprite.scene.textures.exists('finn_talk')) {
@@ -145,14 +162,35 @@ export class NpcEntity {
         const talkBob = this.baseScale * (1 + Math.sin(this.animClock * 4.2) * 0.02);
         this.sprite.setScale(this.baseScale, talkBob);
 
-        if (this.finnDialogueText && this.finnDialogueBg && gameStore.activeModal !== 'finn') {
+        if (
+          this.finnDialogueText &&
+          this.finnDialogueBg &&
+          gameStore.activeModal !== 'finn' &&
+          this.finnBubbleTimer > 0
+        ) {
+          const fadeAlpha = Math.min(1, this.finnBubbleTimer / 0.55);
+          this.finnDialogueText.setPosition(Math.round(this.x), Math.round(this.y - 62));
           const b = this.finnDialogueText.getBounds();
+          const padX = 5;
+          const padY = 3.5;
+          const rx = b.x - padX;
+          const ry = b.y - padY;
+          const rw = b.width + padX * 2;
+          const rh = b.height + padY * 2;
+          const tailX = Math.round(this.x);
+          const tailY = ry + rh;
+
           this.finnDialogueBg.clear();
-          this.finnDialogueBg.fillStyle(0x101c26, 0.92);
-          this.finnDialogueBg.lineStyle(1.5, 0xe3b760, 0.92);
-          this.finnDialogueBg.fillRoundedRect(b.x - 8, b.y - 6, b.width + 16, b.height + 12, 6);
-          this.finnDialogueBg.strokeRoundedRect(b.x - 8, b.y - 6, b.width + 16, b.height + 12, 6);
+          this.finnDialogueBg.fillStyle(0x101824, 0.9 * fadeAlpha);
+          this.finnDialogueBg.lineStyle(1, 0xe3b760, 0.88 * fadeAlpha);
+          this.finnDialogueBg.fillRoundedRect(rx, ry, rw, rh, 4);
+          this.finnDialogueBg.strokeRoundedRect(rx, ry, rw, rh, 4);
+          this.finnDialogueBg.fillTriangle(tailX - 3, tailY - 0.5, tailX + 3, tailY - 0.5, tailX, tailY + 4);
+          this.finnDialogueBg.lineStyle(1, 0xe3b760, 0.85 * fadeAlpha);
+          this.finnDialogueBg.lineBetween(tailX - 3, tailY, tailX, tailY + 4);
+          this.finnDialogueBg.lineBetween(tailX + 3, tailY, tailX, tailY + 4);
           this.finnDialogueBg.setVisible(true);
+          this.finnDialogueText.setAlpha(fadeAlpha);
           this.finnDialogueText.setVisible(true);
         } else {
           if (this.finnDialogueBg) this.finnDialogueBg.setVisible(false);
@@ -224,6 +262,7 @@ export class AmbientVillager {
   private bubbleBg?: Phaser.GameObjects.Graphics;
   private bubbleText?: Phaser.GameObjects.Text;
   private speakTimer = 0;
+  private proximityArmed = true;
   private baseScale = 0.44;
   private animTimer = Math.random() * 4;
 
@@ -272,24 +311,27 @@ export class AmbientVillager {
       this.bubbleBg.setDepth(6800);
       this.bubbleBg.setVisible(false);
 
-      this.bubbleText = scene.add.text(cfg.x, cfg.y - 66, cfg.flavorQuote, {
-        fontFamily: '"Nunito", sans-serif',
-        fontSize: '9px',
-        fontStyle: 'bold',
+      // Compact pixel-crisp dialogue bubble (max ~200-220px on screen, never blocks nearby characters!)
+      const cleanQuote = cfg.flavorQuote.replace(/\n+/g, ' ');
+      this.bubbleText = scene.add.text(cfg.x, cfg.y - 60, cleanQuote, {
+        fontFamily: '"Silkscreen", monospace',
+        fontSize: '10px',
         color: '#fef3d1',
         align: 'center',
-        lineSpacing: 2,
-        stroke: '#120d09',
-        strokeThickness: 2,
+        lineSpacing: 3,
+        wordWrap: { width: 196, useAdvancedWrap: true },
+        resolution: 2,
       });
+      this.bubbleText.setScale(0.48);
       this.bubbleText.setOrigin(0.5, 1);
       this.bubbleText.setDepth(6805);
       this.bubbleText.setVisible(false);
     }
   }
 
-  public triggerSpeak(durationSec = 4.5): void {
+  public triggerSpeak(durationSec = 3.6): void {
     this.speakTimer = durationSec;
+    this.proximityArmed = false;
   }
 
   public update(
@@ -303,15 +345,27 @@ export class AmbientVillager {
     this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
     this.sprite.setAlpha(1);
 
-    if (this.speakTimer > 0) this.speakTimer = Math.max(0, this.speakTimer - dtSec);
-
     const playerDist =
       playerX !== undefined && playerY !== undefined
         ? Math.hypot(playerX - this.x, playerY - this.y)
         : 999;
-    const showBubble = Boolean(
-      this.flavorQuote && (this.speakTimer > 0 || playerDist <= 68) && !gameStore.activeModal
-    );
+
+    // Auto-trigger brief 3.5s bubble on entering range, auto-fade/dismiss after 3.5s OR immediately on leaving range!
+    if (this.flavorQuote) {
+      if (playerDist <= 64 && !gameStore.activeModal) {
+        if (this.proximityArmed) {
+          this.proximityArmed = false;
+          this.speakTimer = 3.6;
+        }
+      } else if (playerDist > 74 || gameStore.activeModal) {
+        this.speakTimer = 0;
+        if (playerDist > 86) this.proximityArmed = true;
+      }
+    }
+
+    if (this.speakTimer > 0) this.speakTimer = Math.max(0, this.speakTimer - dtSec);
+
+    const showBubble = Boolean(this.flavorQuote && this.speakTimer > 0 && !gameStore.activeModal);
 
     // Pause movement while talking with Raseo so flavor NPCs face him politely
     const pausedForChat = showBubble && Boolean(this.flavorQuote);
@@ -376,14 +430,30 @@ export class AmbientVillager {
 
     if (this.bubbleBg && this.bubbleText) {
       if (showBubble) {
-        this.bubbleText.setPosition(Math.round(this.x), Math.round(this.y - 66));
+        const fadeAlpha = Math.min(1, this.speakTimer / 0.55);
+        this.bubbleText.setPosition(Math.round(this.x), Math.round(this.y - 62));
         const b = this.bubbleText.getBounds();
+        const padX = 5;
+        const padY = 3.5;
+        const rx = b.x - padX;
+        const ry = b.y - padY;
+        const rw = b.width + padX * 2;
+        const rh = b.height + padY * 2;
+        const tailX = Math.round(this.x);
+        const tailY = ry + rh;
+
         this.bubbleBg.clear();
-        this.bubbleBg.fillStyle(0x101c26, 0.92);
-        this.bubbleBg.lineStyle(1.5, 0xe3b760, 0.92);
-        this.bubbleBg.fillRoundedRect(b.x - 8, b.y - 6, b.width + 16, b.height + 12, 6);
-        this.bubbleBg.strokeRoundedRect(b.x - 8, b.y - 6, b.width + 16, b.height + 12, 6);
+        this.bubbleBg.fillStyle(0x101824, 0.9 * fadeAlpha);
+        this.bubbleBg.lineStyle(1, 0xe3b760, 0.88 * fadeAlpha);
+        this.bubbleBg.fillRoundedRect(rx, ry, rw, rh, 4);
+        this.bubbleBg.strokeRoundedRect(rx, ry, rw, rh, 4);
+        // Subtle downward pointer tail above the NPC's head
+        this.bubbleBg.fillTriangle(tailX - 3, tailY - 0.5, tailX + 3, tailY - 0.5, tailX, tailY + 4);
+        this.bubbleBg.lineStyle(1, 0xe3b760, 0.85 * fadeAlpha);
+        this.bubbleBg.lineBetween(tailX - 3, tailY, tailX, tailY + 4);
+        this.bubbleBg.lineBetween(tailX + 3, tailY, tailX, tailY + 4);
         this.bubbleBg.setVisible(true);
+        this.bubbleText.setAlpha(fadeAlpha);
         this.bubbleText.setVisible(true);
       } else {
         this.bubbleBg.setVisible(false);

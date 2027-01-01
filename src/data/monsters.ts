@@ -1,7 +1,269 @@
 import { MonsterDefinition } from './types';
 
 export const MONSTERS: MonsterDefinition[] = [
-  // === MOSSVEIL RUINS — PHASE 1 ===
+  // =========================================================================
+  // NEW UPGRADED DUNGEON 1 (MOSSVEIL RUINS) NORMAL MONSTERS (4-Frame Sheets)
+  // =========================================================================
+  {
+    id: 'stone_gargoyle',
+    name: 'Stone Gargoyle',
+    isElite: false,
+    scale: 1.22,
+    maxHp: 46,
+    att: 7,
+    spd: 62,
+    exp: 18,
+    goldMin: 6,
+    goldMax: 11,
+    drops: [
+      { itemId: 'iron_ore', chance: 0.2, min: 1, max: 1 },
+      { itemId: 'moss_herb', chance: 0.14, min: 1, max: 1 },
+      { itemId: 'ruin_core', chance: 0.06, min: 1, max: 1 },
+    ],
+    attackRange: 44,
+    telegraphTime: 0.86,
+    telegraphRadius: 38,
+    telegraphShape: 'cone',
+    attackCooldown: 1.8,
+    behavior: 'melee',
+    primaryHex: '#7e838c',
+    secondaryHex: '#f5b841',
+  },
+  {
+    id: 'crypt_wraith',
+    name: 'Crypt Wraith',
+    isElite: false,
+    scale: 1.2,
+    maxHp: 38,
+    att: 9,
+    spd: 66,
+    exp: 19,
+    goldMin: 7,
+    goldMax: 12,
+    drops: [
+      { itemId: 'emerald_shard', chance: 0.14, min: 1, max: 1 },
+      { itemId: 'moss_herb', chance: 0.14, min: 1, max: 1 },
+      { itemId: 'ruin_core', chance: 0.07, min: 1, max: 1 },
+    ],
+    attackRange: 110,
+    telegraphTime: 0.92,
+    telegraphRadius: 36,
+    telegraphShape: 'circle',
+    attackCooldown: 2.0,
+    behavior: 'ranged',
+    primaryHex: '#355c6e',
+    secondaryHex: '#72f7ff',
+  },
+  {
+    id: 'ruin_spider',
+    name: 'Ruin Spider',
+    isElite: false,
+    scale: 1.22,
+    maxHp: 42,
+    att: 8,
+    spd: 72,
+    exp: 18,
+    goldMin: 6,
+    goldMax: 11,
+    drops: [
+      { itemId: 'oak_timber', chance: 0.16, min: 1, max: 1 },
+      { itemId: 'iron_ore', chance: 0.14, min: 1, max: 1 },
+      { itemId: 'emerald_shard', chance: 0.08, min: 1, max: 1 },
+    ],
+    attackRange: 50,
+    telegraphTime: 0.82,
+    telegraphRadius: 40,
+    telegraphShape: 'line',
+    attackCooldown: 1.75,
+    behavior: 'charger',
+    primaryHex: '#5e6b58',
+    secondaryHex: '#84ff4d',
+  },
+
+  // =========================================================================
+  // NEW UPGRADED DUNGEON 1 ELITE BOSSES (6-Frame Sheets: Stand/W1/W2/Atk/S1/S2)
+  // =========================================================================
+  {
+    id: 'ruin_golem',
+    name: 'Ruin Golem',
+    isElite: true,
+    scale: 1.5,
+    maxHp: 168,
+    att: 13,
+    spd: 56,
+    exp: 74,
+    goldMin: 28,
+    goldMax: 40,
+    drops: [
+      { itemId: 'iron_ore', chance: 0.36, min: 1, max: 2 },
+      { itemId: 'oak_timber', chance: 0.24, min: 1, max: 2 },
+      { itemId: 'emerald_shard', chance: 0.28, min: 1, max: 1 },
+      { itemId: 'ruin_core', chance: 0.24, min: 1, max: 1 },
+    ],
+    attackRange: 72,
+    telegraphTime: 0.98,
+    telegraphRadius: 64,
+    telegraphShape: 'circle',
+    attackCooldown: 2.1,
+    behavior: 'boss',
+    primaryHex: '#7d826e',
+    secondaryHex: '#ff9933',
+  },
+  {
+    id: 'ruin_warden',
+    name: 'Ruin Warden',
+    isElite: true,
+    scale: 1.54,
+    maxHp: 345,
+    att: 18,
+    spd: 64,
+    exp: 118,
+    goldMin: 42,
+    goldMax: 58,
+    drops: [
+      { itemId: 'emerald_shard', chance: 0.38, min: 1, max: 2 },
+      { itemId: 'iron_ore', chance: 0.3, min: 1, max: 2 },
+      { itemId: 'ruin_core', chance: 0.36, min: 1, max: 1 },
+    ],
+    attackRange: 92,
+    telegraphTime: 0.94,
+    telegraphRadius: 68,
+    telegraphShape: 'circle',
+    attackCooldown: 1.95,
+    behavior: 'boss',
+    primaryHex: '#8d846c',
+    secondaryHex: '#52f0ff',
+  },
+  {
+    id: 'gargoyle_emperor',
+    name: 'Gargoyle Emperor',
+    isElite: true,
+    scale: 1.6,
+    maxHp: 560,
+    att: 23,
+    spd: 68,
+    exp: 190,
+    goldMin: 70,
+    goldMax: 96,
+    drops: [
+      { itemId: 'ruin_core', chance: 0.45, min: 1, max: 2 },
+      { itemId: 'emerald_shard', chance: 0.42, min: 2, max: 3 },
+    ],
+    attackRange: 88,
+    telegraphTime: 0.92,
+    telegraphRadius: 76,
+    telegraphShape: 'circle',
+    attackCooldown: 1.88,
+    behavior: 'boss',
+    primaryHex: '#635c6b',
+    secondaryHex: '#c66bff',
+  },
+
+  // =========================================================================
+  // NEW UPGRADED DUNGEON 2 (OVERGROWN FOREST) NORMAL MONSTERS (4-Frame Sheets)
+  // =========================================================================
+  {
+    id: 'thorn_beetle',
+    name: 'Thorn Beetle',
+    isElite: false,
+    scale: 1.24,
+    maxHp: 252,
+    att: 34,
+    spd: 64,
+    exp: 98,
+    goldMin: 22,
+    goldMax: 34,
+    drops: [
+      { itemId: 'iron_ore', chance: 0.22, min: 1, max: 2 },
+      { itemId: 'deepwood_amber', chance: 0.16, min: 1, max: 1 },
+    ],
+    attackRange: 52,
+    telegraphTime: 0.84,
+    telegraphRadius: 46,
+    telegraphShape: 'line',
+    attackCooldown: 1.78,
+    behavior: 'charger',
+    primaryHex: '#3f5e3e',
+    secondaryHex: '#59ffcf',
+  },
+  {
+    id: 'spore_shroom',
+    name: 'Spore Shroom',
+    isElite: false,
+    scale: 1.22,
+    maxHp: 224,
+    att: 36,
+    spd: 58,
+    exp: 102,
+    goldMin: 24,
+    goldMax: 36,
+    drops: [
+      { itemId: 'moss_herb', chance: 0.26, min: 2, max: 3 },
+      { itemId: 'deepwood_amber', chance: 0.16, min: 1, max: 1 },
+    ],
+    attackRange: 122,
+    telegraphTime: 0.9,
+    telegraphRadius: 48,
+    telegraphShape: 'circle',
+    attackCooldown: 1.95,
+    behavior: 'ranged',
+    primaryHex: '#c95c32',
+    secondaryHex: '#94ff63',
+  },
+  {
+    id: 'bramble_hound',
+    name: 'Bramble Hound',
+    isElite: false,
+    scale: 1.25,
+    maxHp: 236,
+    att: 38,
+    spd: 82,
+    exp: 100,
+    goldMin: 22,
+    goldMax: 35,
+    drops: [
+      { itemId: 'oak_timber', chance: 0.24, min: 1, max: 2 },
+      { itemId: 'deepwood_amber', chance: 0.16, min: 1, max: 1 },
+    ],
+    attackRange: 58,
+    telegraphTime: 0.78,
+    telegraphRadius: 46,
+    telegraphShape: 'cone',
+    attackCooldown: 1.65,
+    behavior: 'charger',
+    primaryHex: '#6b5336',
+    secondaryHex: '#7aff66',
+  },
+
+  // =========================================================================
+  // NEW UPGRADED DUNGEON 2 BARRIER 1 ELITE BOSS (6-Frame Sheet)
+  // =========================================================================
+  {
+    id: 'root_behemoth',
+    name: 'Root Behemoth',
+    isElite: true,
+    scale: 1.56,
+    maxHp: 1120,
+    att: 45,
+    spd: 68,
+    exp: 350,
+    goldMin: 110,
+    goldMax: 152,
+    drops: [
+      { itemId: 'deepwood_amber', chance: 0.42, min: 1, max: 2 },
+      { itemId: 'emerald_shard', chance: 0.42, min: 2, max: 3 },
+    ],
+    attackRange: 88,
+    telegraphTime: 0.92,
+    telegraphRadius: 76,
+    telegraphShape: 'circle',
+    attackCooldown: 1.85,
+    behavior: 'boss',
+    primaryHex: '#6d573e',
+    secondaryHex: '#5dff8f',
+  },
+
+  // === MOSSVEIL RUINS — LEGACY FALLBACKS ===
   {
     id: 'moss_slime',
     name: 'Moss Slime',
@@ -528,3 +790,91 @@ export const MONSTERS: MonsterDefinition[] = [
 export const MONSTER_BY_ID: Record<string, MonsterDefinition> = Object.fromEntries(
   MONSTERS.map((m) => [m.id, m])
 );
+
+/**
+ * Exact Dungeon Level Scaling Formula (+10 levels per dungeon map):
+ * - Dungeon 1 (index 0): Barrier 1 = Normal Lv.1-3 | Boss Lv.5; Barrier 2 = Normal Lv.4-6 | Boss Lv.8; Barrier 3 = Normal Lv.7-9 | Boss Lv.10
+ * - Dungeon 2 (index 1): Barrier 1 = Normal Lv.11-13 | Boss Lv.15; Barrier 2 = Normal Lv.14-16 | Boss Lv.18; Barrier 3 = Normal Lv.17-19 | Boss Lv.20
+ * - Map N (index N-1): base = (N-1)*10; Barrier b (0,1,2) = Normal base + b*3 + (1..3) | Boss base + [5, 8, 10][b]
+ */
+export function computeDungeonMonsterLevel(
+  dungeonIndex: number,
+  zoneIndex: number,
+  isElite: boolean
+): number {
+  const base = Math.max(0, dungeonIndex) * 10;
+  if (isElite) {
+    const bossOffsets = [5, 8, 10];
+    const offset = bossOffsets[zoneIndex] ?? (zoneIndex + 1) * 3 + 1;
+    return base + offset;
+  }
+  const minLv = base + zoneIndex * 3 + 1;
+  return minLv + Math.floor(Math.random() * 3); // inclusive range [minLv .. minLv + 2]
+}
+
+/**
+ * Scales monster HP, ATT, and EXP proportionally to their assigned dungeon level
+ * while preserving each monster archetype's distinct role (tanky vs agile vs ranged).
+ */
+export function computeScaledMonsterStats(
+  def: MonsterDefinition,
+  level: number
+): { maxHp: number; att: number; exp: number } {
+  const lv = Math.max(1, Math.round(level));
+
+  if (def.isElite) {
+    // Boss base definitions are authored around their canonical barrier boss level
+    const canonicalBossLv: Record<string, number> = {
+      ruin_golem: 5,
+      barkbound_sentinel: 5,
+      ruin_warden: 8,
+      thornweaver_matriarch: 8,
+      gargoyle_emperor: 10,
+      overgrown_warden: 10,
+      verdant_arcanist: 9,
+      root_behemoth: 15,
+      thornback_behemoth: 15,
+      sylvan_matriarch: 18,
+      deepwood_arcanist: 19,
+      elder_bramble_stag: 20,
+    };
+    const refLv = canonicalBossLv[def.id] ?? 5;
+    const mult = Math.max(0.65, 1 + (lv - refLv) * 0.12);
+    return {
+      maxHp: Math.max(40, Math.round(def.maxHp * mult)),
+      att: Math.max(5, Math.round(def.att * (1 + (lv - refLv) * 0.08))),
+      exp: Math.max(25, Math.round(def.exp * mult)),
+    };
+  }
+
+  // Archetype multipliers preserve distinct monster roles across all barrier levels
+  const archetypeMult: Record<string, { hp: number; att: number; exp: number }> = {
+    stone_gargoyle: { hp: 1.12, att: 0.96, exp: 1.0 },
+    crypt_wraith: { hp: 0.88, att: 1.12, exp: 1.05 },
+    ruin_spider: { hp: 0.98, att: 1.04, exp: 1.0 },
+    thorn_beetle: { hp: 1.14, att: 0.95, exp: 1.0 },
+    spore_shroom: { hp: 0.92, att: 1.08, exp: 1.04 },
+    bramble_hound: { hp: 0.98, att: 1.1, exp: 1.02 },
+  };
+  const role = archetypeMult[def.id] ?? { hp: 1, att: 1, exp: 1 };
+
+  // Smooth level-proportional progression for Dungeon 1 (Lv.1-10) and Dungeon 2+ (Lv.11+)
+  let baseHp: number;
+  let baseAtt: number;
+  let baseExp: number;
+  if (lv <= 10) {
+    baseHp = 34 + (lv - 1) * 11;
+    baseAtt = 5.5 + (lv - 1) * 1.55;
+    baseExp = 15 + (lv - 1) * 4.5;
+  } else {
+    baseHp = 215 + (lv - 11) * 32;
+    baseAtt = 32 + (lv - 11) * 3.5;
+    baseExp = 88 + (lv - 11) * 11;
+  }
+
+  return {
+    maxHp: Math.max(20, Math.round(baseHp * role.hp)),
+    att: Math.max(4, Math.round(baseAtt * role.att)),
+    exp: Math.max(10, Math.round(baseExp * role.exp)),
+  };
+}

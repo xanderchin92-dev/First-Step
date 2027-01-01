@@ -20,7 +20,12 @@ export const AP_GAINS = {
 } as const;
 
 export function expForNextLevel(level: number): number {
-  return Math.round(45 + (level - 1) * 32 + Math.pow(level - 1, 1.55) * 14);
+  const baseExpRequired = Math.round(45 + (level - 1) * 32 + Math.pow(level - 1, 1.55) * 14);
+  // Keep Lv. 1 -> Lv. 5 curve unchanged; starting from Lv. 5 -> Lv. 6 onward, increase by +25%
+  if (level >= 5) {
+    return Math.round(baseExpRequired * 1.25);
+  }
+  return baseExpRequired;
 }
 
 /**
@@ -75,48 +80,48 @@ export function computePlayerStats(
   const tripleFinisherLv = talentRanks.triple_finisher ?? 0;
 
   const rawMaxHp = BASE_STATS.hp + ap.hp * AP_GAINS.hp + gearHp + hearthLv * 12;
-  const maxHp = Math.round(rawMaxHp * (1 + ironResolveLv * 0.05 + aegisFortitudeLv * 0.06));
+  const maxHp = Math.round(rawMaxHp * (1 + ironResolveLv * 0.025 + aegisFortitudeLv * 0.03));
   const att = Number(
     (
       BASE_STATS.att +
       ap.att * AP_GAINS.att +
       gearAtt +
       whetstoneLv * 2 +
-      bladeTempoLv * 1 +
-      honedEdgeLv * 2 +
-      relentlessFlowLv * 3
+      bladeTempoLv * 0.5 +
+      honedEdgeLv * 1 +
+      relentlessFlowLv * 1.5
     ).toFixed(1)
   );
-  const maxMp = Math.round(BASE_STATS.mp + ap.mp * AP_GAINS.mp + gearMp + hearthLv * 3 + arcaneSiphonLv * 2);
+  const maxMp = Math.round(BASE_STATS.mp + ap.mp * AP_GAINS.mp + gearMp + hearthLv * 3 + arcaneSiphonLv * 1);
   const spd = Number((BASE_STATS.spd + ap.spd * AP_GAINS.spd + gearSpd).toFixed(1));
-  const def = gearDef + Math.floor(ap.hp * 0.4) + ironResolveLv * 1 + aegisFortitudeLv * 2;
+  const def = Number((gearDef + Math.floor(ap.hp * 0.4) + ironResolveLv * 0.5 + aegisFortitudeLv * 1).toFixed(1));
 
   const critChance = Math.min(
     0.65,
-    0.08 + spd * 0.006 + gearCrit + honedEdgeLv * 0.03 + keenEdgeLv * 0.04
+    0.08 + spd * 0.006 + gearCrit + honedEdgeLv * 0.015 + keenEdgeLv * 0.02
   );
-  const critDamageMult = Number((1.65 + keenEdgeLv * 0.08).toFixed(2));
+  const critDamageMult = Number((1.65 + keenEdgeLv * 0.04).toFixed(2));
 
-  // Dodge cooldown formula: max(1.8, 5.0 - spd * 0.15 - swiftfoot * 0.15)
+  // Dodge cooldown formula: max(1.8, 5.0 - spd * 0.15 - swiftfoot * 0.08)
   const dodgeCooldown = Math.max(
     1.8,
-    Number((5.0 - spd * 0.15 - swiftfootLv * 0.15).toFixed(2))
+    Number((5.0 - spd * 0.15 - swiftfootLv * 0.08).toFixed(2))
   );
 
-  // Attack speed cadence scaled by SPD + Blade Tempo (+4%/rank) + Relentless Flow (+5%/rank)
+  // Attack speed cadence scaled by SPD + Blade Tempo (+2%/rank) + Relentless Flow (+2.5%/rank)
   const spdAboveBase = Math.max(0, spd - BASE_STATS.spd);
   const prevInterval = Math.max(0.34, 0.58 - (spdAboveBase * 0.011) / (1 + spdAboveBase * 0.025));
   const slowedInterval = prevInterval / 0.7;
-  const atkSpeedBonus = 1 + bladeTempoLv * 0.04 + relentlessFlowLv * 0.05;
+  const atkSpeedBonus = 1 + bladeTempoLv * 0.02 + relentlessFlowLv * 0.025;
   const attackInterval = Number(Math.max(0.42, slowedInterval / atkSpeedBonus).toFixed(3));
 
-  // Natural MP Regen + Arcane Siphon (+10%/rank)
+  // Natural MP Regen + Arcane Siphon (+5%/rank)
   const baseMpRegen = (0.55 + maxMp * 0.008 + hearthLv * 0.12) * 0.5;
-  const mpRegenPerSec = Number((baseMpRegen * (1 + arcaneSiphonLv * 0.1)).toFixed(3));
+  const mpRegenPerSec = Number((baseMpRegen * (1 + arcaneSiphonLv * 0.05)).toFixed(3));
 
-  // Movement Speed + Swiftfoot Stride (+5%/rank)
+  // Movement Speed + Swiftfoot Stride (+2.5%/rank)
   const baseMoveSpeed = Math.min(182, 114 + spd * 2.2);
-  const moveSpeed = Math.round(baseMoveSpeed * (1 + swiftfootLv * 0.05));
+  const moveSpeed = Math.round(baseMoveSpeed * (1 + swiftfootLv * 0.025));
 
   const doubleNormalHitUnlocked = twinBladeLv >= 1;
   const tripleNormalHitUnlocked = doubleNormalHitUnlocked && tripleFinisherLv >= 1;
@@ -142,9 +147,9 @@ export function computePlayerStats(
     precisionRiposteUnlocked: precisionRiposteLv >= 1,
     secondWindUnlocked: secondWindLv >= 1,
     siphonSlashUnlocked: siphonSlashLv >= 1,
-    executionerBonus: executionerLv * 0.15,
-    skillDamageMult: Number((1 + arcaneMasteryLv * 0.1).toFixed(2)),
-    skillCooldownMult: Number(Math.max(0.7, 1 - arcaneMasteryLv * 0.1).toFixed(2)),
-    potionHealMult: Number((1 + aegisFortitudeLv * 0.08 + (secondWindLv >= 1 ? 0.15 : 0)).toFixed(2)),
+    executionerBonus: executionerLv * 0.075,
+    skillDamageMult: Number((1 + arcaneMasteryLv * 0.05).toFixed(2)),
+    skillCooldownMult: Number(Math.max(0.7, 1 - arcaneMasteryLv * 0.05).toFixed(2)),
+    potionHealMult: Number((1 + aegisFortitudeLv * 0.04 + (secondWindLv >= 1 ? 0.15 : 0)).toFixed(2)),
   };
 }

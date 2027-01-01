@@ -446,10 +446,49 @@ export const SoulTreePanel: React.FC = () => {
               {selectedDef.description}
             </p>
 
-            <div className="rounded-lg bg-black/45 border border-[#c99d56]/30 px-3 py-2 space-y-1">
-              <div className="font-pixel text-[8px] uppercase text-sun-300">Effect Summary</div>
-              <div className="font-ui text-xs font-bold text-emerald-300">
-                {selectedDef.perRankSummary}
+            <div className="rounded-lg bg-black/45 border border-[#c99d56]/30 px-3 py-2.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-pixel text-[8px] uppercase text-sun-300">Effect Summary</span>
+                <span className="font-pixel text-[7px] text-parchment-300/75">
+                  {selectedRank > 0 ? `Active: Lv. ${selectedRank}` : 'Not Learned'}
+                </span>
+              </div>
+              <div className="space-y-1">
+                {selectedDef.rankEffects.map((line, idx) => {
+                  const rankNum = idx + 1;
+                  const isCurrent = selectedRank === rankNum;
+                  const isNext = !selectedMaxed && selectedRank + 1 === rankNum;
+                  const isUnlockedPast = selectedRank > rankNum;
+                  return (
+                    <div
+                      key={rankNum}
+                      className={`flex items-center justify-between gap-2 px-2 py-1 rounded-md border text-[11px] font-ui transition ${
+                        isCurrent
+                          ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200 font-bold shadow-[0_0_8px_rgba(52,211,153,0.22)]'
+                          : isNext
+                            ? 'bg-amber-500/15 border-amber-400/60 text-amber-100 font-semibold'
+                            : isUnlockedPast
+                              ? 'bg-emerald-950/30 border-emerald-500/25 text-emerald-300/70'
+                              : 'bg-black/30 border-white/10 text-parchment-300/65'
+                      }`}
+                    >
+                      <span>
+                        <b className="font-pixel text-[8px] mr-1.5">Lv. {rankNum}:</b>
+                        {line}
+                      </span>
+                      {isCurrent && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/30 border border-emerald-300/60 font-pixel text-[6px] text-emerald-100 shrink-0">
+                          CURRENT
+                        </span>
+                      )}
+                      {isNext && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-300/60 font-pixel text-[6px] text-amber-100 shrink-0">
+                          NEXT
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

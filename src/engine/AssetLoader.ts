@@ -41,6 +41,42 @@ export function preloadCharacterAndBuildingAssets(scene: Phaser.Scene): void {
     }
   }
 
+  // 4 Elite Boss 6-Frame Sprite Sheets (6 cols x 1 row = 6 frames, 160x144 per frame, magenta-keyed, foot-anchored):
+  // Frame 0: Stand | 1: Walk 1 | 2: Walk 2 | 3: Attack | 4: Skill 1 | 5: Skill 2
+  const bossSheets = [
+    'boss_ruin_golem',
+    'boss_ruin_warden',
+    'boss_gargoyle_emperor',
+    'boss_root_behemoth',
+  ];
+  for (const key of bossSheets) {
+    if (!scene.textures.exists(key)) {
+      scene.load.spritesheet(key, `/assets/sprites/bosses/${key}.png`, {
+        frameWidth: 160,
+        frameHeight: 144,
+      });
+    }
+  }
+
+  // 6 Normal Monster 4-Frame Sprite Sheets (4 cols x 1 row = 4 frames, 120x104 per frame, magenta-keyed, foot-anchored):
+  // Frame 0: Stand | 1: Walk 1 | 2: Walk 2 | 3: Attack
+  const mobSheets = [
+    'mob_stone_gargoyle',
+    'mob_crypt_wraith',
+    'mob_ruin_spider',
+    'mob_thorn_beetle',
+    'mob_spore_shroom',
+    'mob_bramble_hound',
+  ];
+  for (const key of mobSheets) {
+    if (!scene.textures.exists(key)) {
+      scene.load.spritesheet(key, `/assets/sprites/monsters/${key}.png`, {
+        frameWidth: 120,
+        frameHeight: 104,
+      });
+    }
+  }
+
   // 6 Individual Pet Familiar Sprite Sheets (each 5 cols x 2 rows = 10 frames, 96x88 per frame, halo-free):
   // Frames 0-1: Idle | Frames 2-5: Run/Fly cycle | Frames 6-7: Basic Attack | Frames 8-9: Signature Skill + VFX
   const individualPets = [
@@ -222,6 +258,10 @@ export function preloadCharacterAndBuildingAssets(scene: Phaser.Scene): void {
     ['ag_prop_wooden_fence', '/assets/antigravity/prop_wooden_fence.png'],
     ['ag_prop_anvil_toolrack', '/assets/antigravity/prop_anvil_toolrack.png'],
     ['ag_prop_skill_flag', '/assets/antigravity/prop_skill_flag.png'],
+    // 3 New Magenta-Keyed Shop Flags (Potion Store, Pet Store, Forge)
+    ['ag_flag_potion_store', '/assets/antigravity/flag_potion_store.png'],
+    ['ag_flag_pet_store', '/assets/antigravity/flag_pet_store.png'],
+    ['ag_flag_forge', '/assets/antigravity/flag_forge.png'],
   ];
 
   for (const [key, url] of [...sheet1, ...sheet2, ...worldAssets]) {

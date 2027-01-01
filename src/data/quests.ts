@@ -24,7 +24,7 @@ export const QUESTS: QuestDefinition[] = [
   {
     id: 'q_reach_phase2',
     title: 'Beyond the First Seal',
-    description: 'Defeat the Barkbound Sentinel and reach Phase 2 of Mossveil Ruins (unlocks Chiu the white cat for free from Irin!).',
+    description: 'Defeat the Ruin Golem and reach Barrier 2 of Mossveil Ruins (unlocks Chiu the white cat for free from Irin!).',
     objectiveType: 'reach_ruins_phase2',
     targetCount: 1,
     rewardGold: 95,
@@ -53,8 +53,8 @@ export const QUESTS: QuestDefinition[] = [
   },
   {
     id: 'q_clear_ruins',
-    title: 'Fall of the Overgrown Warden',
-    description: 'Vanquish the Overgrown Warden in Phase 3 to clear Mossveil Ruins and unlock Misty Emerald Deepwood.',
+    title: 'Fall of the Gargoyle Emperor',
+    description: 'Vanquish the Gargoyle Emperor in Barrier 3 to clear Mossveil Ruins and unlock Misty Emerald Deepwood.',
     objectiveType: 'clear_ruins',
     targetCount: 1,
     rewardGold: 220,

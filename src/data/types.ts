@@ -71,6 +71,7 @@ export interface TalentDefinition {
   iconKey: string;
   description: string;
   perRankSummary: string;
+  rankEffects: string[];
   accentHex: string;
 }
 

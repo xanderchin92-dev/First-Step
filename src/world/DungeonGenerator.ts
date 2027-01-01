@@ -1,4 +1,5 @@
-import { DUNGEON_BY_ID } from '../data/dungeons';
+import { DUNGEON_BY_ID, DUNGEONS } from '../data/dungeons';
+import { computeDungeonMonsterLevel } from '../data/monsters';
 import { DungeonId } from '../data/types';
 
 export const DUNGEON_TILE = 32;
@@ -26,6 +27,7 @@ export interface GeneratedSpawn {
   x: number;
   y: number;
   zoneIndex: number;
+  level: number;
   isElite: boolean;
   unlocksBarrier?: boolean;
 }
@@ -78,6 +80,10 @@ export interface GeneratedDungeon {
  */
 export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
   const def = DUNGEON_BY_ID[dungeonId];
+  const dungeonIndex = Math.max(
+    0,
+    DUNGEONS.findIndex((d) => d.id === dungeonId)
+  );
   const zoneCount = def.phases.length;
 
   // ~65-80% expanded dimensions per zone; Misty Emerald Deepwood is 25-30% larger & more labyrinthine!
@@ -350,6 +356,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
           x: rx,
           y: ry,
           zoneIndex: z,
+          level: computeDungeonMonsterLevel(dungeonIndex, z, true),
           isElite: true,
           unlocksBarrier: true,
         });
@@ -360,6 +367,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
             x: rx + 62,
             y: ry - 26,
             zoneIndex: z,
+            level: computeDungeonMonsterLevel(dungeonIndex, z, true) - 1,
             isElite: true,
             unlocksBarrier: true,
           });
@@ -368,6 +376,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
             x: rx - 58,
             y: ry + 26,
             zoneIndex: z,
+            level: computeDungeonMonsterLevel(dungeonIndex, z, false),
             isElite: false,
           });
         } else {
@@ -378,6 +387,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
               x: rx + (g === 0 ? -56 : 56),
               y: ry + (g === 0 ? 30 : -26),
               zoneIndex: z,
+              level: computeDungeonMonsterLevel(dungeonIndex, z, false),
               isElite: false,
             });
           }
@@ -413,6 +423,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
               x: rx + (g === 0 ? -24 : 28),
               y: ry + (g === 0 ? 22 : -18),
               zoneIndex: z,
+              level: computeDungeonMonsterLevel(dungeonIndex, z, false),
               isElite: false,
             });
           }
@@ -430,6 +441,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
             x: rx,
             y: ry,
             zoneIndex: z,
+            level: computeDungeonMonsterLevel(dungeonIndex, z, true) - 1,
             isElite: true,
             unlocksBarrier: false,
           });
@@ -450,6 +462,7 @@ export function generateDungeon(dungeonId: DungeonId): GeneratedDungeon {
             x: mx,
             y: my,
             zoneIndex: z,
+            level: computeDungeonMonsterLevel(dungeonIndex, z, false),
             isElite: false,
           });
         }

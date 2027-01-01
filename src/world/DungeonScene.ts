@@ -54,6 +54,7 @@ interface PendingMonsterRespawn {
   x: number;
   y: number;
   zoneIndex: number;
+  level: number;
   timer: number;
 }
 
@@ -483,7 +484,13 @@ export class DungeonScene extends Phaser.Scene {
     });
   }
 
-  private spawnRegularMonster(monsterId: string, x: number, y: number, zoneIndex: number): void {
+  private spawnRegularMonster(
+    monsterId: string,
+    x: number,
+    y: number,
+    zoneIndex: number,
+    level: number
+  ): void {
     const mob = new MonsterEntity(
       this,
       this.vfx,
@@ -493,6 +500,7 @@ export class DungeonScene extends Phaser.Scene {
       x,
       y,
       zoneIndex,
+      level,
       () => {
         // Non-boss monsters respawn after 32–42 seconds (bosses NEVER respawn mid-run!)
         this.pendingRespawns.push({
@@ -500,6 +508,7 @@ export class DungeonScene extends Phaser.Scene {
           x,
           y,
           zoneIndex,
+          level,
           timer: 32 + Math.random() * 10,
         });
       }
@@ -528,6 +537,7 @@ export class DungeonScene extends Phaser.Scene {
           s.x,
           s.y,
           s.zoneIndex,
+          s.level,
           gatesBarrier
             ? () => {
                 this.zoneGateElitesRemaining[s.zoneIndex] = Math.max(
@@ -545,7 +555,7 @@ export class DungeonScene extends Phaser.Scene {
         this.bosses.push(boss);
         this.monsters.push(boss);
       } else {
-        this.spawnRegularMonster(s.monsterId, s.x, s.y, s.zoneIndex);
+        this.spawnRegularMonster(s.monsterId, s.x, s.y, s.zoneIndex, s.level);
       }
     }
   }
@@ -692,14 +702,16 @@ export class DungeonScene extends Phaser.Scene {
       r.timer -= dtSec;
       if (r.timer <= 0 && Math.hypot(this.player.x - r.x, this.player.y - r.y) > 140) {
         this.pendingRespawns.splice(i, 1);
-        this.spawnRegularMonster(r.monsterId, r.x, r.y, r.zoneIndex);
+        this.spawnRegularMonster(r.monsterId, r.x, r.y, r.zoneIndex, r.level);
         this.vfx.spawnAdditiveRing(r.x, r.y, 26, 0x5df28f, 0xd4ffad, 300);
       }
     }
 
-    // Dynamically switch between Dungeon Exploration music and intense Boss Fight music!
+    // Dynamically switch between Dungeon Exploration music and intense Boss Fight music
+    // with hysteresis so crossing the aggro edge doesn't flicker tracks.
+    const bossRange = this.activeBossMusic ? 390 : 320;
     const engagedBoss = this.bosses.some(
-      (b) => b.alive && Math.hypot(b.x - this.player.x, b.y - this.player.y) <= 275
+      (b) => b.alive && Math.hypot(b.x - this.player.x, b.y - this.player.y) <= bossRange
     );
     if (engagedBoss !== this.activeBossMusic) {
       this.activeBossMusic = engagedBoss;
@@ -723,6 +735,11 @@ export class DungeonScene extends Phaser.Scene {
         collision: this.collision,
         onHitPlayer: (dmg) =>
           this.combat.dealPlayerDamage(dmg, this.player.x, this.player.y, this.dodge.isInvulnerable),
+        onKnockbackPlayer: (dx, dy) => {
+          if (this.dodge.isInvulnerable) return;
+          const pushed = this.collision.moveCircle(this.player.x, this.player.y, dx, dy, 10);
+          this.player.setPosition(pushed.x, pushed.y);
+        },
         onBodyTouch: (att, isElite, zoneIndex) =>
           this.combat.dealContactDamage(
             att,
@@ -770,7 +787,7 @@ export class DungeonScene extends Phaser.Scene {
       this.hudSyncTimer = 0;
       gameStore.updateHud({
         bossAlive: Boolean(nearBoss),
-        bossName: nearBoss?.def.name ?? '',
+        bossName: nearBoss ? `Lv.${nearBoss.level} ${nearBoss.def.name}` : '',
         bossHp: nearBoss?.hp ?? 0,
         bossMaxHp: nearBoss?.maxHp ?? 1,
         dodgeCooldown: this.dodge.cooldown,

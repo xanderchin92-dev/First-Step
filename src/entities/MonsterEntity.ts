@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MONSTER_BY_ID } from '../data/monsters';
+import { computeScaledMonsterStats, MONSTER_BY_ID } from '../data/monsters';
 import { MonsterDefinition } from '../data/types';
 import { CollisionSystem } from '../engine/CollisionSystem';
 import { VfxManager } from '../combat/VfxManager';
@@ -15,6 +15,7 @@ export interface MonsterUpdateContext {
   getPlayerPos: () => { x: number; y: number };
   collision: CollisionSystem;
   onHitPlayer: (dmg: number) => void;
+  onKnockbackPlayer?: (dx: number, dy: number) => void;
   onBodyTouch?: (monsterAtt: number, isElite: boolean, zoneIndex: number) => boolean;
 }
 
@@ -31,6 +32,9 @@ export class MonsterEntity implements CombatTarget {
   public radius: number;
   public hp: number;
   public maxHp: number;
+  public level: number;
+  public scaledAtt: number;
+  public scaledExp: number;
   public alive = true;
   public zoneIndex: number;
 
@@ -45,10 +49,21 @@ export class MonsterEntity implements CombatTarget {
   protected sprite: Phaser.GameObjects.Image;
   protected shadow: Phaser.GameObjects.Image | null = null;
   protected upgradedTextureKey: string | null = null;
+  protected sheetKey: string | null = null;
+  protected isSixFrameBoss = false;
+  protected isMoving = false;
+  protected actionFrame: number | null = null;
+  protected actionFrameTimer = 0;
   protected baseScale = 1;
   protected facingLeft = false;
   protected hpBarBg: Phaser.GameObjects.Rectangle;
   protected hpBarFill: Phaser.GameObjects.Rectangle;
+  protected nameplateBg: Phaser.GameObjects.Graphics;
+  protected nameplateLvText: Phaser.GameObjects.Text;
+  protected nameplateNameText: Phaser.GameObjects.Text;
+  protected nameplateLvW = 0;
+  protected nameplateNameW = 0;
+  protected nameplateH = 0;
 
   protected attackCooldown = 0.8 + Math.random() * 0.7;
   protected activeTelegraph: ActiveTelegraph | null = null;
@@ -74,6 +89,7 @@ export class MonsterEntity implements CombatTarget {
     x: number,
     y: number,
     zoneIndex: number,
+    level = 1,
     onDeath?: () => void
   ) {
     this.id = `${monsterId}_${Math.random().toString(36).slice(2, 8)}`;
@@ -85,16 +101,34 @@ export class MonsterEntity implements CombatTarget {
     this.x = x;
     this.y = y;
     this.zoneIndex = zoneIndex;
-    this.maxHp = this.def.maxHp;
-    this.hp = this.def.maxHp;
+    this.level = Math.max(1, Math.round(level));
+
+    const scaled = computeScaledMonsterStats(this.def, this.level);
+    this.maxHp = scaled.maxHp;
+    this.hp = scaled.maxHp;
+    this.scaledAtt = scaled.att;
+    this.scaledExp = scaled.exp;
     this.radius = this.def.isElite ? 22 : 14;
     this.onDeathCallback = onDeath;
 
-    // Map monsters to the upgraded Sea of Stars extracted sprites when available:
-    // - moss_slime -> Horned Moss Slime (world_mob_horned_slime)
-    // - barkbound_sentinel / overgrown_warden -> Forest Brute (world_mob_forest_brute)
-    // - ruins_beetle / spore_wisp -> Darkbound Spore / Ruin Beetle (world_mob_ruin_beetle)
-    // - bramble_imp / root_stalker / canopy_hopper -> Darkbound Bramble Beast (world_mob_bramble_beast)
+    // 1. New 6-Frame Elite Boss Sheets & 4-Frame Normal Monster Sheets (strict magenta-keyed, foot-anchored!)
+    const animatedSheetMap: Record<
+      string,
+      { key: string; scale: number; shadowW: number; shadowH: number; isSixFrame: boolean; originY: number }
+    > = {
+      ruin_golem: { key: 'boss_ruin_golem', scale: 0.88, shadowW: 1.18, shadowH: 0.68, isSixFrame: true, originY: 0.96 },
+      ruin_warden: { key: 'boss_ruin_warden', scale: 0.9, shadowW: 1.2, shadowH: 0.7, isSixFrame: true, originY: 0.96 },
+      gargoyle_emperor: { key: 'boss_gargoyle_emperor', scale: 0.94, shadowW: 1.28, shadowH: 0.72, isSixFrame: true, originY: 0.96 },
+      root_behemoth: { key: 'boss_root_behemoth', scale: 0.92, shadowW: 1.24, shadowH: 0.7, isSixFrame: true, originY: 0.96 },
+      stone_gargoyle: { key: 'mob_stone_gargoyle', scale: 0.72, shadowW: 0.82, shadowH: 0.48, isSixFrame: false, originY: 0.94 },
+      crypt_wraith: { key: 'mob_crypt_wraith', scale: 0.72, shadowW: 0.74, shadowH: 0.44, isSixFrame: false, originY: 0.94 },
+      ruin_spider: { key: 'mob_ruin_spider', scale: 0.72, shadowW: 0.88, shadowH: 0.5, isSixFrame: false, originY: 0.94 },
+      thorn_beetle: { key: 'mob_thorn_beetle', scale: 0.72, shadowW: 0.86, shadowH: 0.48, isSixFrame: false, originY: 0.94 },
+      spore_shroom: { key: 'mob_spore_shroom', scale: 0.7, shadowW: 0.72, shadowH: 0.44, isSixFrame: false, originY: 0.94 },
+      bramble_hound: { key: 'mob_bramble_hound', scale: 0.74, shadowW: 0.92, shadowH: 0.5, isSixFrame: false, originY: 0.94 },
+    };
+
+    // 2. Fallback Sea of Stars extracted single/multi-image textures for remaining monsters/bosses
     const upgradedMap: Record<string, { key: string; scale: number; shadowW: number; shadowH: number }> = {
       moss_slime: { key: 'world_mob_horned_slime', scale: 0.78, shadowW: 0.72, shadowH: 0.46 },
       barkbound_sentinel: { key: 'world_mob_forest_brute', scale: 0.96, shadowW: 1.08, shadowH: 0.65 },
@@ -117,18 +151,36 @@ export class MonsterEntity implements CombatTarget {
       deepwood_arcanist: { key: 'world_mob_ruin_beetle', scale: 1.0, shadowW: 1.02, shadowH: 0.6 },
     };
 
+    const animCfg = animatedSheetMap[monsterId];
     const up = upgradedMap[monsterId];
-    if (up && scene.textures.exists(up.key)) {
+    if (animCfg && scene.textures.exists(animCfg.key)) {
+      this.sheetKey = animCfg.key;
+      this.isSixFrameBoss = animCfg.isSixFrame;
+      this.baseScale = animCfg.scale;
+      this.shadow = scene.add.image(x - 4, y + 2, 'shadow_angled_soft');
+      this.shadow.setScale(animCfg.shadowW, animCfg.shadowH);
+      this.shadow.setAlpha(0.58);
+      this.shadow.setDepth(y - 10);
+
+      this.sprite = scene.add.image(x, y, animCfg.key, 0);
+      this.sprite.setOrigin(0.5, animCfg.originY);
+      this.sprite.setScale(animCfg.scale);
+      this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+      this.sprite.setAlpha(1);
+      this.sprite.setDepth(y);
+    } else if (up && scene.textures.exists(up.key)) {
       this.upgradedTextureKey = up.key;
       this.baseScale = up.scale;
-      // Soft borderless semi-transparent drop shadow rgba(15, 22, 38, 0.45) angled down-left
       this.shadow = scene.add.image(x - 4, y + 2, 'shadow_angled_soft');
       this.shadow.setScale(up.shadowW, up.shadowH);
+      this.shadow.setAlpha(0.58);
       this.shadow.setDepth(y - 10);
 
       this.sprite = scene.add.image(x, y, up.key);
       this.sprite.setOrigin(0.5, 0.92);
       this.sprite.setScale(up.scale);
+      this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+      this.sprite.setAlpha(1);
       this.sprite.setDepth(y);
     } else {
       const renderScale = this.def.isElite ? 1.06 : 0.96;
@@ -136,11 +188,13 @@ export class MonsterEntity implements CombatTarget {
       this.sprite = scene.add.image(x, y, `mob_${monsterId}_0`);
       this.sprite.setOrigin(0.5, 0.88);
       this.sprite.setScale(renderScale);
+      this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+      this.sprite.setAlpha(1);
       this.sprite.setDepth(y);
     }
 
-    const barW = this.def.isElite ? 52 : 34;
-    const barOffY = this.def.isElite ? 58 : 44;
+    const barW = this.def.isElite ? 54 : 36;
+    const barOffY = this.def.isElite ? 82 : 52;
     this.hpBarBg = scene.add.rectangle(x, y - barOffY, barW, 4, 0x140d0a, 0.88);
     this.hpBarBg.setDepth(y + 45);
     this.hpBarFill = scene.add.rectangle(
@@ -152,6 +206,68 @@ export class MonsterEntity implements CombatTarget {
     );
     this.hpBarFill.setOrigin(0, 0.5);
     this.hpBarFill.setDepth(y + 46);
+
+    // MapleStory-style compact nameplate beneath the monster's feet: [Lv. X] Monster Name
+    this.nameplateBg = scene.add.graphics();
+    this.nameplateBg.setDepth(y + 47);
+
+    const lvLabel = this.def.isElite ? `★ Lv.${this.level}` : `Lv.${this.level}`;
+    this.nameplateLvText = scene.add.text(x, y + 11, lvLabel, {
+      fontFamily: '"Silkscreen", monospace',
+      fontSize: '10px',
+      color: this.def.isElite ? '#ffe066' : '#fcd34d',
+      resolution: 2,
+    });
+    this.nameplateLvText.setScale(0.44);
+    this.nameplateLvText.setOrigin(0, 0.5);
+    this.nameplateLvText.setDepth(y + 49);
+
+    this.nameplateNameText = scene.add.text(x, y + 11, this.def.name, {
+      fontFamily: '"Silkscreen", monospace',
+      fontSize: '10px',
+      color: this.def.isElite ? '#ffda66' : '#ffffff',
+      resolution: 2,
+    });
+    this.nameplateNameText.setScale(0.44);
+    this.nameplateNameText.setOrigin(0, 0.5);
+    this.nameplateNameText.setDepth(y + 49);
+
+    this.nameplateLvW = this.nameplateLvText.displayWidth;
+    this.nameplateNameW = this.nameplateNameText.displayWidth;
+    this.nameplateH = Math.max(this.nameplateLvText.displayHeight, this.nameplateNameText.displayHeight);
+    this.updateNameplatePosition();
+  }
+
+  protected updateNameplatePosition(): void {
+    const ny = Math.round(this.y + 11);
+    const nx = Math.round(this.x);
+    const lvPadX = 3;
+    const gap = 3.5;
+    const padX = 4;
+    const padY = 2;
+    const lvBoxW = this.nameplateLvW + lvPadX * 2;
+    const totalW = padX + lvBoxW + gap + this.nameplateNameW + padX;
+    const totalH = this.nameplateH + padY * 2;
+    const left = nx - totalW / 2;
+    const top = ny - totalH / 2;
+
+    this.nameplateBg.clear();
+    // Outer translucent dark pill
+    this.nameplateBg.fillStyle(this.def.isElite ? 0x1a120a : 0x0b101a, 0.84);
+    this.nameplateBg.lineStyle(0.9, this.def.isElite ? 0xf5b841 : 0x64748b, this.def.isElite ? 0.92 : 0.72);
+    this.nameplateBg.fillRoundedRect(left, top, totalW, totalH, 3);
+    this.nameplateBg.strokeRoundedRect(left, top, totalW, totalH, 3);
+
+    // Inner compact [Lv. X] badge pill
+    this.nameplateBg.fillStyle(this.def.isElite ? 0x452708 : 0x1e293b, 0.95);
+    this.nameplateBg.fillRoundedRect(left + 2, top + 1.2, lvBoxW, totalH - 2.4, 2);
+    this.nameplateBg.setDepth(this.y + 47);
+
+    this.nameplateLvText.setPosition(left + 2 + lvPadX, ny);
+    this.nameplateLvText.setDepth(this.y + 49);
+
+    this.nameplateNameText.setPosition(left + 2 + lvBoxW + gap, ny);
+    this.nameplateNameText.setDepth(this.y + 49);
   }
 
   public applySlow(factor: number, durationSec: number): void {
@@ -248,7 +364,12 @@ export class MonsterEntity implements CombatTarget {
       }
     }
 
-    gameStore.gainExp(this.def.exp);
+    // Over-leveled penalty: when player.level > monster.level, reduce EXP by 75% (award 25%)
+    const expAward =
+      gameStore.save.level > this.level
+        ? Math.max(1, Math.round(this.scaledExp * 0.25))
+        : this.scaledExp;
+    gameStore.gainExp(expAward);
     gameStore.recordRunKill(this.def.isElite);
     gameStore.incrementQuest('kill_monsters', 1);
 
@@ -256,6 +377,9 @@ export class MonsterEntity implements CombatTarget {
     this.shadow?.destroy();
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
+    this.nameplateBg.destroy();
+    this.nameplateLvText.destroy();
+    this.nameplateNameText.destroy();
 
     if (this.onDeathCallback) this.onDeathCallback();
   }
@@ -265,7 +389,12 @@ export class MonsterEntity implements CombatTarget {
     this.collision = ctx.collision;
 
     this.animClock += ctx.dtSec;
+    this.isMoving = false;
     this.attackCooldown = Math.max(0, this.attackCooldown - ctx.dtSec);
+    if (this.actionFrameTimer > 0) {
+      this.actionFrameTimer = Math.max(0, this.actionFrameTimer - ctx.dtSec);
+      if (this.actionFrameTimer <= 0) this.actionFrame = null;
+    }
     if (this.attackPoseTimer > 0) {
       this.attackPoseTimer = Math.max(0, this.attackPoseTimer - ctx.dtSec);
       if (this.attackPoseTimer <= 0) this.attackPoseKey = null;
@@ -306,7 +435,7 @@ export class MonsterEntity implements CombatTarget {
     // Body-touch contact damage when Raseo collides with an alive monster's body
     const distToPlayer = Math.hypot(ctx.playerX - this.x, ctx.playerY - this.y);
     if (distToPlayer <= this.radius + 11 && ctx.onBodyTouch) {
-      const landed = ctx.onBodyTouch(this.def.att, this.def.isElite, this.zoneIndex);
+      const landed = ctx.onBodyTouch(this.scaledAtt, this.def.isElite, this.zoneIndex);
       if (landed && this.bodyRushTimer > 0) {
         // Body-touch pursuit succeeded -> stop the walk-over action immediately!
         this.bodyRushTimer = 0;
@@ -337,6 +466,7 @@ export class MonsterEntity implements CombatTarget {
           (pdy / pdist) * rushSpd * ctx.dtSec,
           this.radius
         );
+        if (Math.hypot(next.x - this.x, next.y - this.y) > 0.15) this.isMoving = true;
         this.x = next.x;
         this.y = next.y;
         if (Math.abs(pdx) > 1.5) this.facingLeft = pdx < 0;
@@ -369,6 +499,7 @@ export class MonsterEntity implements CombatTarget {
             (dy / Math.max(1, dist)) * spd * ctx.dtSec,
             this.radius
           );
+          if (Math.hypot(next.x - this.x, next.y - this.y) > 0.15) this.isMoving = true;
           this.x = next.x;
           this.y = next.y;
           if (Math.abs(dx) > 2) this.facingLeft = dx < 0;
@@ -393,11 +524,13 @@ export class MonsterEntity implements CombatTarget {
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
     const tx = this.def.behavior === 'ranged' ? targetX : this.x;
     const ty = this.def.behavior === 'ranged' ? targetY : this.y;
+    if (Math.abs(targetX - this.x) > 1.5) {
+      this.facingLeft = targetX < this.x;
+    }
 
     // Barrier 3 Ruin Golem Guard custom cyan rune slam & energy beam animation!
     const isRuinGolem = this.def.id === 'hollow_moss_knight' && this.scene.textures.exists('mob_ruin_golem_beam');
     if (isRuinGolem) {
-      this.facingLeft = targetX < this.x;
       this.attackPoseKey = 'mob_ruin_golem_shield';
       this.attackPoseTimer = this.def.telegraphTime + 0.1;
     }
@@ -413,6 +546,10 @@ export class MonsterEntity implements CombatTarget {
       () => {
         this.activeTelegraph = null;
         if (!this.alive) return;
+        if (this.sheetKey) {
+          this.actionFrame = 3; // Attack frame!
+          this.actionFrameTimer = 0.42;
+        }
         if (isRuinGolem) {
           this.attackPoseKey = Math.random() < 0.55 ? 'mob_ruin_golem_beam' : 'mob_ruin_golem_slam';
           this.attackPoseTimer = 0.42;
@@ -433,30 +570,27 @@ export class MonsterEntity implements CombatTarget {
         }
 
         if (hittingTaunt) return;
-        // CRITICAL FIX: Always read Raseo's LIVE current position at the moment of impact
-        // (never the stale position from 0.8s ago when the telegraph started!) and require LOS.
         const live = ctx.getPlayerPos();
         if (!ctx.collision.hasLineOfSight(tx, ty, live.x, live.y)) return;
 
         const hitDist = Math.hypot(live.x - tx, live.y - ty);
         if (this.def.telegraphShape === 'circle') {
           if (hitDist <= this.def.telegraphRadius - 2) {
-            ctx.onHitPlayer(this.def.att);
+            ctx.onHitPlayer(this.scaledAtt);
           }
         } else if (this.def.telegraphShape === 'cone') {
           const ang = Math.atan2(live.y - ty, live.x - tx);
           const diff = Math.abs(Phaser.Math.Angle.Wrap(ang - angle));
           if (hitDist <= this.def.telegraphRadius - 2 && diff <= 0.62) {
-            ctx.onHitPlayer(this.def.att);
+            ctx.onHitPlayer(this.scaledAtt);
           }
         } else {
-          // Line charge — strict visual corridor match
           const vx = live.x - tx;
           const vy = live.y - ty;
           const proj = vx * Math.cos(angle) + vy * Math.sin(angle);
           const perp = Math.abs(-vx * Math.sin(angle) + vy * Math.cos(angle));
           if (proj >= 0 && proj <= this.def.telegraphRadius * 1.4 && perp <= 16) {
-            ctx.onHitPlayer(this.def.att);
+            ctx.onHitPlayer(this.scaledAtt);
           }
         }
       }
@@ -464,7 +598,35 @@ export class MonsterEntity implements CombatTarget {
   }
 
   protected syncVisuals(): void {
-    if (this.upgradedTextureKey) {
+    if (this.sheetKey) {
+      // Uniform 4-frame normal monster or 6-frame Elite Boss spritesheet playback:
+      // 0 = Stand | 1 = Walk 1 | 2 = Walk 2 | 3 = Attack | 4 = Skill 1 | 5 = Skill 2
+      let targetFrame = 0;
+      if (this.actionFrame !== null && this.actionFrameTimer > 0) {
+        targetFrame = this.actionFrame;
+      } else if (this.isMoving) {
+        targetFrame = 1 + (Math.floor(this.animClock * 5.8) % 2);
+      }
+      if (this.sprite.frame.name !== String(targetFrame)) {
+        this.sprite.setFrame(targetFrame);
+      }
+
+      const idleBreath = targetFrame === 0 ? Math.sin(this.animClock * 3.4) * 0.02 : 0;
+      const sx = this.baseScale;
+      const sy = this.baseScale * (1 + idleBreath);
+      const bobY = this.isMoving && targetFrame !== 0 ? Math.abs(Math.sin(this.animClock * 11)) * 1.5 : 0;
+
+      // Always enforce 100% solid NORMAL rendering and horizontal scaleX(-1) flip
+      this.sprite.setBlendMode(Phaser.BlendModes.NORMAL);
+      this.sprite.setAlpha(1);
+      this.sprite.setScale(this.facingLeft ? -sx : sx, sy);
+      this.sprite.setPosition(Math.round(this.x), Math.round(this.y - bobY));
+      this.sprite.setDepth(this.y);
+      if (this.shadow) {
+        this.shadow.setPosition(Math.round(this.x - 4), Math.round(this.y + 2));
+        this.shadow.setDepth(this.y - 10);
+      }
+    } else if (this.upgradedTextureKey) {
       // Multi-frame animations for Barrier 2 Thornweaver/Sylvan Queen & Barrier 3 Ruin/Ancient Bark Golem!
       if (
         (this.def.id === 'thornweaver_matriarch' || this.def.id === 'sylvan_matriarch') &&
@@ -520,13 +682,14 @@ export class MonsterEntity implements CombatTarget {
       this.sprite.setDepth(this.y);
     }
 
-    const barW = this.def.isElite ? 52 : 34;
-    const barY = this.y - (this.def.isElite ? 62 : 44);
+    const barW = this.def.isElite ? 54 : 36;
+    const barY = this.y - (this.def.isElite ? (this.isSixFrameBoss ? 86 : 64) : 54);
     this.hpBarBg.setPosition(this.x, barY);
     this.hpBarBg.setDepth(this.y + 45);
     this.hpBarFill.setPosition(this.x - barW / 2 + 1, barY);
     this.hpBarFill.width = Math.max(0, (barW - 2) * (this.hp / this.maxHp));
     this.hpBarFill.setDepth(this.y + 46);
+    this.updateNameplatePosition();
   }
 
   public destroy(): void {
@@ -536,5 +699,8 @@ export class MonsterEntity implements CombatTarget {
     this.shadow?.destroy();
     this.hpBarBg.destroy();
     this.hpBarFill.destroy();
+    this.nameplateBg.destroy();
+    this.nameplateLvText.destroy();
+    this.nameplateNameText.destroy();
   }
 }

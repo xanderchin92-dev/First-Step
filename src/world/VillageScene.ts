@@ -66,6 +66,7 @@ export class VillageScene extends Phaser.Scene {
   private portalGlow!: Phaser.GameObjects.Image;
   private portalRuneRing?: Phaser.GameObjects.Image;
   private skillFlagSprite?: Phaser.GameObjects.Image;
+  private shopFlagSprites: Phaser.GameObjects.Image[] = [];
   private dummySprite!: Phaser.GameObjects.Image;
   private dummyTarget!: CombatTarget;
   private occluders: Array<{
@@ -360,6 +361,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private buildVillagePropsAndFoliage(): void {
+    this.shopFlagSprites = [];
     for (const prop of VILLAGE_PROPS) {
       if (!this.textures.exists(prop.texture)) continue;
 
@@ -375,6 +377,9 @@ export class VillageScene extends Phaser.Scene {
       img.setScale(prop.scale ?? 1);
       if (prop.flipX) img.setFlipX(true);
       img.setDepth(prop.y); // Strict Y-sorting!
+      if (prop.texture.startsWith('ag_flag_')) {
+        this.shopFlagSprites.push(img);
+      }
 
       if (prop.isTree) {
         this.occluders.push({
@@ -636,10 +641,13 @@ export class VillageScene extends Phaser.Scene {
       );
     }
 
-    // Gentle sunlit breeze flutter on Tiffany's Skill Icon Flag
+    // Gentle sunlit breeze flutter on Tiffany's Skill Flag & the 3 Shop Flags
     if (this.skillFlagSprite) {
       this.skillFlagSprite.setAngle(Math.sin(time * 0.0032) * 2.2);
     }
+    this.shopFlagSprites.forEach((flag, idx) => {
+      flag.setAngle(Math.sin(time * 0.003 + idx * 1.4) * 2.0);
+    });
 
     this.hudSyncTimer += dtSec;
     if (this.hudSyncTimer >= 0.08) {

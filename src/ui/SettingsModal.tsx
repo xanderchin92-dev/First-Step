@@ -52,7 +52,7 @@ export const SettingsModal: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="font-ui text-xs font-bold">Ambient 16-Bit Music</span>
+              <span className="font-ui text-xs font-bold">Background music</span>
               <button
                 onClick={() =>
                   gameStore.updateSettings({ musicEnabled: !settings.musicEnabled })

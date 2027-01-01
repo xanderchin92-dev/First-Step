@@ -355,6 +355,41 @@ export const VILLAGE_GATHER_NODES: VillageNodePlacement[] = [
 
 // High-resolution magenta-keyed props + lush trees, bushes, lanterns, benches, crates & fences!
 export const VILLAGE_PROPS: VillagePropPlacement[] = [
+  // 3 New Shop Flags (strictly Y-sorted with soft ground shadows, planted beside their shops/NPCs!)
+  // Potion Store Flag (purple potion bottle) right beside Mirella / Mirella's Potion Shop
+  {
+    texture: 'ag_flag_potion_store',
+    x: 646,
+    y: 536,
+    scale: 0.44,
+    originY: 0.94,
+    collider: { w: 16, h: 10, offsetY: -4 },
+    pointLight: { dx: 0, dy: -46, scale: 0.52, alpha: 0.2 },
+    shadowScale: [0.54, 0.32],
+  },
+  // Pet Store Flag (green paw print) right beside Irin / Irin's Familiar Sanctuary
+  {
+    texture: 'ag_flag_pet_store',
+    x: 334,
+    y: 604,
+    scale: 0.44,
+    originY: 0.94,
+    collider: { w: 16, h: 10, offsetY: -4 },
+    pointLight: { dx: 0, dy: -46, scale: 0.52, alpha: 0.2 },
+    shadowScale: [0.54, 0.32],
+  },
+  // Forge Flag (red anvil & hammers) right beside Garrick / Blacksmith Forge
+  {
+    texture: 'ag_flag_forge',
+    x: 904,
+    y: 410,
+    scale: 0.44,
+    originY: 0.94,
+    collider: { w: 16, h: 10, offsetY: -4 },
+    pointLight: { dx: 0, dy: -46, scale: 0.54, alpha: 0.22 },
+    shadowScale: [0.54, 0.32],
+  },
+
   // Blacksmith Anvil & Toolrack placed on dry ground right beside Garrick's Forge
   {
     texture: 'ag_prop_anvil_toolrack',
@@ -556,15 +591,6 @@ export const VILLAGE_PROPS: VillagePropPlacement[] = [
     scale: 0.96,
     collider: { w: 16, h: 12, offsetY: -6 },
     shadowScale: [0.62, 0.38],
-    isTree: true,
-  },
-  {
-    texture: 'ag_tree_willow',
-    x: 1204,
-    y: 932,
-    scale: 1.06,
-    collider: { w: 20, h: 14, offsetY: -6 },
-    shadowScale: [0.96, 0.56],
     isTree: true,
   },
 ];
